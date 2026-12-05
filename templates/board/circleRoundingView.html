@@ -261,16 +261,223 @@
             vertical-align: middle;
             font-size: 0.92rem;
             padding: 0.65rem 0.5rem;
+            white-space: nowrap;
         }
         .table-leaderboard td {
             vertical-align: middle;
             text-align: center;
             padding: 0.6rem 0.5rem;
             font-size: 0.92rem;
+            white-space: nowrap;
+        }
+        .table-leaderboard td.td-wrap {
+            white-space: normal;
+            min-width: 110px;
+            word-break: keep-all;
         }
         .table-leaderboard .td-female {
             background-color: #a9d08e !important;
             font-weight: 800;
+        }
+
+        /* 3-1. 상단 통합 툴바 및 버튼 통일 스타일 */
+        .viewer-toolbar {
+            background-color: #ffffff;
+            border: 1px solid #dce2e6;
+            border-radius: 10px;
+            padding: 10px 14px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+            margin-bottom: 16px;
+        }
+        .viewer-toolbar .toolbar-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .viewer-tabs {
+            display: inline-flex;
+            background-color: #f1f3f5;
+            padding: 3px;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+            gap: 3px;
+        }
+        .viewer-tab-btn {
+            border: none;
+            background: transparent;
+            color: #495057;
+            font-weight: 700;
+            font-size: 0.85rem;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .viewer-tab-btn:hover {
+            color: #1b4d3e;
+            background-color: rgba(255, 255, 255, 0.7);
+        }
+        .viewer-tab-btn.active {
+            background-color: #1b4d3e;
+            color: #ffffff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+        }
+        .viewer-tab-btn.active-award {
+            background-color: #d39e00;
+            color: #111111;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+        }
+        .viewer-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+        .viewer-action-btn {
+            height: 34px;
+            padding: 0 11px;
+            font-size: 0.83rem;
+            font-weight: 700;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            white-space: nowrap;
+            border: 1px solid #ced4da;
+            background-color: #ffffff;
+            color: #343a40;
+            text-decoration: none !important;
+            transition: all 0.15s ease;
+        }
+        .viewer-action-btn:hover {
+            background-color: #f8f9fa;
+            color: #1b4d3e;
+            border-color: #adb5bd;
+        }
+        .viewer-action-btn.btn-primary-golf {
+            background-color: #1b4d3e;
+            border-color: #1b4d3e;
+            color: #ffffff;
+        }
+        .viewer-action-btn.btn-primary-golf:hover {
+            background-color: #143a2f;
+            color: #ffffff;
+        }
+        .viewer-action-btn.btn-edit-golf {
+            background-color: #fff8e1;
+            border-color: #f6c23e;
+            color: #856404;
+        }
+        .viewer-action-btn.btn-edit-golf:hover {
+            background-color: #ffecb3;
+        }
+
+        /* 모바일 전용 조별 카드 스택 */
+        .mobile-team-card {
+            border: 1px solid #dce2e6;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 12px;
+            background-color: #ffffff;
+        }
+        .mobile-team-card-header {
+            background-color: #1b4d3e;
+            color: #ffffff;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 0.95rem;
+        }
+        .mobile-team-card-body {
+            padding: 8px;
+        }
+        .player-sub-text {
+            font-size: 0.8rem;
+            color: #6c757d;
+            word-break: keep-all;
+            white-space: normal;
+            line-height: 1.3;
+            margin-top: 2px;
+        }
+
+        /* 3-2. 휴대폰(모바일) 최적화 스타일 */
+        @media (max-width: 767.98px) {
+            .main-viewer-container {
+                padding: 10px 8px !important;
+            }
+            .viewer-toolbar {
+                padding: 8px 10px;
+            }
+            .viewer-tabs {
+                width: 100%;
+                display: flex;
+            }
+            .viewer-tab-btn {
+                flex: 1 1 0;
+                padding: 7px 4px;
+                font-size: 0.78rem;
+            }
+            .viewer-actions {
+                width: 100%;
+                justify-content: flex-start;
+            }
+            .viewer-action-btn {
+                height: 32px;
+                padding: 0 9px;
+                font-size: 0.78rem;
+            }
+            .grid-schedule-card,
+            .card-schedule-card {
+                padding: 14px 10px;
+                margin-bottom: 14px;
+            }
+            .table-main-title {
+                font-size: 18px;
+                text-underline-offset: 4px;
+                margin-bottom: 12px;
+                word-break: keep-all;
+            }
+            .schedule-meta-box {
+                font-size: 13px;
+                margin-bottom: 10px;
+                line-height: 1.6;
+            }
+            .excel-grid-table th,
+            .excel-grid-table td {
+                font-size: 13px;
+                padding: 6px 4px;
+            }
+            .golf-header {
+                padding: 1.25rem 0.75rem;
+                margin-bottom: 1rem;
+            }
+            .golf-header h1 {
+                font-size: 1.25rem !important;
+            }
+            .golf-header p {
+                font-size: 0.88rem !important;
+            }
+            .award-banner-card {
+                padding: 1.1rem 0.75rem;
+            }
+            .award-banner-card h1 {
+                font-size: 1.25rem !important;
+            }
+            .info-card {
+                padding: 0.9rem;
+                font-size: 0.88rem;
+            }
+            .player-badge-card {
+                padding: 0.45rem 0.55rem;
+            }
         }
 
         /* 4. 인쇄 전용 스타일 (A4 가로 기준 최적화) */
@@ -364,77 +571,81 @@
     </style>
 </head>
 <body>
-<div class="container-fluid py-4" style="max-width: 1300px;">
+<div class="container-fluid py-4 main-viewer-container" style="max-width: 1300px;">
 
-    <!-- 상단 도구 모음: 탭 전환, 인쇄, 공유, 수정 (화면 출력용) -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 no-print">
-        <div class="d-flex align-items-center mb-2">
-            {% if is_logged_in %}
-                {% if circle_no %}
-                <a href="/circleRounding/{{ circle_no }}" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm">
-                    <i class="fas fa-arrow-left mr-1"></i>목록으로
-                </a>
-                {% else %}
-                <button type="button" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm" onclick="window.history.back()">
-                    <i class="fas fa-arrow-left mr-1"></i>뒤로가기
-                </button>
-                {% endif %}
-            {% endif %}
-
-            <!-- 뷰 모드 전환 탭 (3개 모드) -->
-            <div class="btn-group btn-group-sm shadow-sm" role="group">
-                <button type="button" class="btn btn-success font-weight-bold" id="btnTabGrid" onclick="switchView('grid')">
-                    <i class="fas fa-table mr-1"></i>코스별 격자 시간표
-                </button>
-                <button type="button" class="btn btn-outline-secondary font-weight-bold" id="btnTabCard" onclick="switchView('card')">
-                    <i class="fas fa-th-list mr-1"></i>조별 상세 카드
-                </button>
-                <button type="button" class="btn btn-outline-secondary font-weight-bold" id="btnTabLeaderboard" onclick="switchView('leaderboard')">
-                    <i class="fas fa-trophy mr-1 text-warning"></i>시상 및 스코어 결과
-                    {% if has_awards %}
-                    <span class="badge badge-warning text-dark ml-1 font-weight-bold">{{ awards_list|length }}</span>
+    <!-- 상단 통합 도구 모음: 통일된 버튼 및 반응형 탭 -->
+    <div class="viewer-toolbar no-print">
+        <div class="toolbar-row">
+            <!-- 좌측: 목록 버튼(로그인 시) + 뷰 전환 탭 -->
+            <div class="d-flex flex-wrap align-items-center" style="gap: 8px; flex: 1 1 auto;">
+                {% if is_logged_in %}
+                    {% if circle_no %}
+                    <a href="/circleRounding/{{ circle_no }}" class="viewer-action-btn">
+                        <i class="fas fa-arrow-left mr-1"></i>목록
+                    </a>
+                    {% else %}
+                    <button type="button" class="viewer-action-btn" onclick="window.history.back()">
+                        <i class="fas fa-arrow-left mr-1"></i>뒤로
+                    </button>
                     {% endif %}
-                </button>
-            </div>
-        </div>
+                {% endif %}
 
-        <div class="d-flex align-items-center flex-wrap mb-2">
-            <!-- 이미지 저장 버튼 & 드롭다운 -->
-            <div class="btn-group btn-group-sm shadow-sm mr-1">
-                <button type="button" class="btn btn-primary font-weight-bold" id="btnDownloadActiveImage" onclick="downloadScheduleImage('current')" title="현재 보고 있는 화면을 이미지로 다운로드">
-                    <i class="fas fa-camera mr-1"></i><span id="downloadBtnText">격자 시간표 이미지 저장</span>
-                </button>
-                <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="저장 양식 선택">
-                    <span class="sr-only">드롭다운 메뉴</span>
-                </button>
-                <div class="dropdown-menu dropdown-menu-right shadow">
-                    <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('grid')">
-                        <i class="fas fa-table text-success mr-2"></i>📊 코스별 격자 시간표 (양식) 저장
-                    </a>
-                    <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('card')">
-                        <i class="fas fa-th-list text-info mr-2"></i>📋 조별 상세 카드 이미지 저장
-                    </a>
-                    <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('leaderboard')">
-                        <i class="fas fa-trophy text-warning mr-2"></i>🏆 시상 및 스코어 결과 이미지 저장
-                    </a>
+                <!-- 뷰 모드 전환 탭 (3개 모드 통일 세그먼트) -->
+                <div class="viewer-tabs" role="group">
+                    <button type="button" class="viewer-tab-btn active" id="btnTabGrid" onclick="switchView('grid')">
+                        <i class="fas fa-table mr-1"></i>격자 시간표
+                    </button>
+                    <button type="button" class="viewer-tab-btn" id="btnTabCard" onclick="switchView('card')">
+                        <i class="fas fa-th-list mr-1"></i>조별 카드
+                    </button>
+                    <button type="button" class="viewer-tab-btn" id="btnTabLeaderboard" onclick="switchView('leaderboard')">
+                        <i class="fas fa-trophy mr-1"></i>시상·스코어
+                        {% if has_awards %}
+                        <span class="badge badge-warning text-dark ml-1 font-weight-bold">{{ awards_list|length }}</span>
+                        {% endif %}
+                    </button>
                 </div>
             </div>
 
-            <button type="button" class="btn btn-dark btn-sm shadow-sm mr-1" onclick="printSchedule()" title="A4 가로 인쇄">
-                <i class="fas fa-print mr-1"></i>인쇄하기
-            </button>
-            <button type="button" class="btn btn-outline-success btn-sm shadow-sm mr-1" onclick="copyShareUrl()" title="회원 공유 링크 복사">
-                <i class="fas fa-share-alt mr-1"></i>링크 복사
-            </button>
+            <!-- 우측: 통일된 액션 버튼 그룹 -->
+            <div class="viewer-actions">
+                <!-- 이미지 저장 버튼 & 드롭다운 -->
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="viewer-action-btn btn-primary-golf" id="btnDownloadActiveImage" onclick="downloadScheduleImage('current')" style="border-top-right-radius: 0; border-bottom-right-radius: 0;" title="현재 보고 있는 화면을 이미지로 다운로드">
+                        <i class="fas fa-camera mr-1"></i><span id="downloadBtnText">이미지 저장</span>
+                    </button>
+                    <button type="button" class="viewer-action-btn btn-primary-golf dropdown-toggle dropdown-toggle-split" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 8px; border-left: 1px solid rgba(255,255,255,0.25);" title="저장 양식 선택">
+                        <span class="sr-only">드롭다운 메뉴</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right shadow">
+                        <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('grid')">
+                            <i class="fas fa-table text-success mr-2"></i>📊 코스별 격자 시간표 저장
+                        </a>
+                        <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('card')">
+                            <i class="fas fa-th-list text-info mr-2"></i>📋 조별 상세 카드 저장
+                        </a>
+                        <a class="dropdown-item py-2 font-weight-bold" href="javascript:void(0)" onclick="downloadScheduleImage('leaderboard')">
+                            <i class="fas fa-trophy text-warning mr-2"></i>🏆 시상 및 스코어 결과 저장
+                        </a>
+                    </div>
+                </div>
 
-            {% if can_edit and circle_no %}
-            <a href="/circleRoundingScore/{{ circle_no }}/{{ rounding.roundingNo }}" class="btn btn-warning btn-sm shadow-sm text-dark font-weight-bold mr-1" title="참가자 스코어 입력 및 시상 내역 관리">
-                <i class="fas fa-medal mr-1"></i>스코어/시상 기록
-            </a>
-            <a href="/circleRoundingEdit/{{ circle_no }}/{{ rounding.roundingNo }}" class="btn btn-outline-success btn-sm shadow-sm">
-                <i class="fas fa-edit mr-1"></i>조편성 수정
-            </a>
-            {% endif %}
+                <button type="button" class="viewer-action-btn" onclick="printSchedule()" title="A4 가로 인쇄">
+                    <i class="fas fa-print mr-1"></i>인쇄
+                </button>
+                <button type="button" class="viewer-action-btn" onclick="copyShareUrl()" title="회원 공유 링크 복사">
+                    <i class="fas fa-share-alt mr-1"></i>링크복사
+                </button>
+
+                {% if can_edit and circle_no %}
+                <a href="/circleRoundingScore/{{ circle_no }}/{{ rounding.roundingNo }}" class="viewer-action-btn btn-edit-golf" title="참가자 스코어 입력 및 시상 내역 관리">
+                    <i class="fas fa-medal mr-1"></i>스코어·시상
+                </a>
+                <a href="/circleRoundingEdit/{{ circle_no }}/{{ rounding.roundingNo }}" class="viewer-action-btn" title="조편성 수정">
+                    <i class="fas fa-edit mr-1"></i>수정
+                </a>
+                {% endif %}
+            </div>
         </div>
     </div>
 
@@ -460,6 +671,11 @@
                 {% if rounding.memo %}
                 <div class="text-muted"><span class="bullet">■</span> 안내 : {{ rounding.memo }}</div>
                 {% endif %}
+            </div>
+
+            <!-- 모바일 가로 스크롤 안내 -->
+            <div class="d-md-none text-center text-muted small mb-2">
+                <i class="fas fa-arrows-alt-h mr-1 text-success"></i>좌우로 밀어서 전체 코스를 확인하세요
             </div>
 
             <!-- 코스별 병렬 격자 테이블 -->
@@ -513,11 +729,13 @@
             </div>
 
             <!-- 하단 범례 안내 (화면 및 이미지에 깔끔하게 포함) -->
-            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 text-muted small border-top">
-                <div>
-                    <span class="badge" style="background-color: #a9d08e; color: #000; font-weight: 700; padding: 4px 8px; border: 1px solid #7f7f7f;">■ 연두색</span>
-                    <span class="ml-1 font-weight-bold">: 여성 회원</span>
-                    <span class="ml-3 text-secondary">* 직책은 생략 표기되었습니다.</span>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-2 text-muted small border-top" style="gap: 8px;">
+                <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
+                    <span>
+                        <span class="badge" style="background-color: #a9d08e; color: #000; font-weight: 700; padding: 4px 8px; border: 1px solid #7f7f7f;">■ 연두색</span>
+                        <span class="ml-1 font-weight-bold">: 여성 회원</span>
+                    </span>
+                    <span class="text-secondary">* 직책은 생략 표기되었습니다.</span>
                 </div>
                 <div>
                     <span>총 {{ total_players }}명 참가 ({{ teams|length }}개 조)</span>
@@ -581,68 +799,122 @@
                 {% endif %}
             </div>
 
-            <!-- 조별 상세 테이블 -->
-            <div class="table-responsive table-tee-time mb-3">
-                <table class="table table-bordered mb-0">
-                    <thead>
-                        <tr>
-                            <th style="width: 120px;">조</th>
-                            <th style="width: 130px;">티오프 시간</th>
-                            <th style="width: 120px;">코스</th>
-                            <th>참가자 명단 (1 ~ 4번 플레이어)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for team in teams %}
-                        <tr>
-                            <td class="text-center font-weight-bold text-success align-middle">
-                                <span class="badge badge-success px-3 py-2" style="font-size: 1rem;">{{ team.teamName }}</span>
-                            </td>
-                            <td class="text-center align-middle">
-                                <span class="text-danger font-weight-bold" style="font-size: 1.15rem;">
-                                    <i class="far fa-clock mr-1"></i>{{ team.teeTime if team.teeTime else '-' }}
-                                </span>
-                            </td>
-                            <td class="text-center align-middle">
-                                {% if team.courseName %}
-                                <span class="badge badge-primary font-weight-bold">{{ team.courseName }}</span>
-                                {% endif %}
-                                {% if team.memo %}
-                                <small class="text-muted d-block mt-1">{{ team.memo }}</small>
-                                {% endif %}
-                            </td>
-                            <td>
-                                <div class="row no-gutters">
-                                    {% for p in team.players %}
-                                    <div class="col-sm-6 col-md-3 px-1">
-                                        <div class="player-badge-card {% if p.isFemale %}is-female-card{% endif %}">
-                                            <div class="d-flex align-items-center justify-content-between">
-                                                <span class="font-weight-bold text-dark">
-                                                    {{ p.memberName }}
-                                                    {% if p.isFemale %}
-                                                    <span class="badge badge-success text-white py-0 px-1 ml-1" style="font-size: 0.7rem;">여</span>
+            <!-- 조별 상세 테이블 (데스크톱 및 이미지 캡처용) -->
+            <div id="desktopCardTable" class="d-none d-md-block">
+                <div class="table-responsive table-tee-time mb-3">
+                    <table class="table table-bordered mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 100px;">조</th>
+                                <th style="width: 120px;">티오프 시간</th>
+                                <th style="width: 110px;">코스</th>
+                                <th>참가자 명단 (1 ~ 4번 플레이어)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for team in teams %}
+                            <tr>
+                                <td class="text-center font-weight-bold text-success align-middle">
+                                    <span class="badge badge-success px-3 py-2" style="font-size: 1rem;">{{ team.teamName }}</span>
+                                </td>
+                                <td class="text-center align-middle">
+                                    <span class="text-danger font-weight-bold" style="font-size: 1.15rem;">
+                                        <i class="far fa-clock mr-1"></i>{{ team.teeTime if team.teeTime else '-' }}
+                                    </span>
+                                </td>
+                                <td class="text-center align-middle">
+                                    {% if team.courseName %}
+                                    <span class="badge badge-primary font-weight-bold">{{ team.courseName }}</span>
+                                    {% endif %}
+                                    {% if team.memo %}
+                                    <small class="text-muted d-block mt-1" style="word-break: keep-all;">{{ team.memo }}</small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="row no-gutters">
+                                        {% for p in team.players %}
+                                        <div class="col-sm-6 col-md-3 px-1">
+                                            <div class="player-badge-card {% if p.isFemale %}is-female-card{% endif %}">
+                                                <div class="d-flex align-items-center justify-content-between">
+                                                    <span class="font-weight-bold text-dark">
+                                                        {{ p.memberName }}
+                                                        {% if p.isFemale %}
+                                                        <span class="badge badge-success text-white py-0 px-1 ml-1" style="font-size: 0.7rem;">여</span>
+                                                        {% endif %}
+                                                    </span>
+                                                    {% if p.handicap %}
+                                                    <span class="badge badge-light border text-danger small font-weight-bold">H:{{ p.handicap }}</span>
                                                     {% endif %}
-                                                </span>
-                                                {% if p.handicap %}
-                                                <span class="badge badge-light border text-danger small font-weight-bold">H:{{ p.handicap }}</span>
-                                                {% endif %}
-                                            </div>
-                                            <div class="small text-truncate text-muted">
-                                                {{ p.clubName if p.clubName else '' }}
-                                                {% if p.rankTitle %}<span class="text-muted">· {{ p.rankTitle }}</span>{% endif %}
+                                                </div>
+                                                <div class="player-sub-text">
+                                                    {{ p.clubName if p.clubName else '' }}
+                                                    {% if p.rankTitle %}<span class="text-muted">· {{ p.rankTitle }}</span>{% endif %}
+                                                </div>
                                             </div>
                                         </div>
+                                        {% endfor %}
+                                        {% if not team.players %}
+                                        <div class="col-12 text-muted small py-2 text-center">배정된 선수가 없습니다.</div>
+                                        {% endif %}
                                     </div>
-                                    {% endfor %}
-                                    {% if not team.players %}
-                                    <div class="col-12 text-muted small py-2 text-center">배정된 선수가 없습니다.</div>
-                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 조별 상세 카드 (휴대폰 전용: 글자 잘림 없이 전체 표시) -->
+            <div id="mobileCardList" class="d-block d-md-none mb-3">
+                {% for team in teams %}
+                <div class="mobile-team-card shadow-sm">
+                    <div class="mobile-team-card-header">
+                        <div>
+                            <span class="badge badge-warning text-dark mr-1">{{ team.teamName }}</span>
+                            {% if team.courseName %}
+                            <span>{{ team.courseName }}</span>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <i class="far fa-clock mr-1"></i>{{ team.teeTime if team.teeTime else '-' }}
+                        </div>
+                    </div>
+                    <div class="mobile-team-card-body">
+                        {% if team.memo %}
+                        <div class="small text-muted mb-2 px-1" style="word-break: keep-all;">
+                            <i class="fas fa-info-circle mr-1"></i>{{ team.memo }}
+                        </div>
+                        {% endif %}
+                        <div class="row no-gutters">
+                            {% for p in team.players %}
+                            <div class="col-6 px-1 mb-1">
+                                <div class="player-badge-card {% if p.isFemale %}is-female-card{% endif %}">
+                                    <div class="d-flex align-items-center justify-content-between">
+                                        <span class="font-weight-bold text-dark" style="font-size: 0.92rem;">
+                                            {{ p.memberName }}
+                                            {% if p.isFemale %}
+                                            <span class="badge badge-success text-white py-0 px-1" style="font-size: 0.65rem;">여</span>
+                                            {% endif %}
+                                        </span>
+                                        {% if p.handicap %}
+                                        <span class="badge badge-light border text-danger font-weight-bold" style="font-size: 0.72rem;">H:{{ p.handicap }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="player-sub-text">
+                                        {{ p.clubName if p.clubName else '' }}
+                                        {% if p.rankTitle %}<span class="text-muted">· {{ p.rankTitle }}</span>{% endif %}
+                                    </div>
                                 </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                            </div>
+                            {% endfor %}
+                            {% if not team.players %}
+                            <div class="col-12 text-muted small py-2 text-center">배정된 선수가 없습니다.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
             </div>
 
             <!-- 하단 푸터 / 안내 -->
@@ -817,11 +1089,11 @@
                                     {% endif %}
                                 </td>
                                 <!-- 부상 -->
-                                <td class="small font-weight-bold text-danger text-left">
+                                <td class="small font-weight-bold text-danger text-left td-wrap">
                                     {{ p.awardPrize if p.awardPrize else '-' }}
                                 </td>
                                 <!-- 비고 -->
-                                <td class="small text-muted text-left">
+                                <td class="small text-muted text-left td-wrap">
                                     {{ p.scoreMemo if p.scoreMemo else '' }}
                                 </td>
                             </tr>
@@ -890,22 +1162,22 @@
         cardView.style.display = 'none';
         lbView.style.display = 'none';
 
-        btnGrid.className = 'btn btn-outline-secondary font-weight-bold';
-        btnCard.className = 'btn btn-outline-secondary font-weight-bold';
-        btnLb.className = 'btn btn-outline-secondary font-weight-bold';
+        btnGrid.className = 'viewer-tab-btn';
+        btnCard.className = 'viewer-tab-btn';
+        btnLb.className = 'viewer-tab-btn';
 
         if (mode === 'grid') {
             gridView.style.display = 'block';
-            btnGrid.className = 'btn btn-success font-weight-bold';
-            if (downloadBtnText) downloadBtnText.textContent = '격자 시간표 이미지 저장';
+            btnGrid.className = 'viewer-tab-btn active';
+            if (downloadBtnText) downloadBtnText.textContent = '격자 시간표 저장';
         } else if (mode === 'card') {
             cardView.style.display = 'block';
-            btnCard.className = 'btn btn-success font-weight-bold';
-            if (downloadBtnText) downloadBtnText.textContent = '조별 상세카드 이미지 저장';
+            btnCard.className = 'viewer-tab-btn active';
+            if (downloadBtnText) downloadBtnText.textContent = '조별 카드 저장';
         } else if (mode === 'leaderboard') {
             lbView.style.display = 'block';
-            btnLb.className = 'btn btn-warning text-dark font-weight-bold shadow-sm';
-            if (downloadBtnText) downloadBtnText.textContent = '시상 결과 이미지 저장';
+            btnLb.className = 'viewer-tab-btn active-award';
+            if (downloadBtnText) downloadBtnText.textContent = '시상 결과 저장';
         }
     }
 
@@ -1003,6 +1275,15 @@
         const prevOverflow = targetElement.style.overflow;
         targetElement.style.overflow = 'visible';
 
+        // 모바일에서 조별 카드 이미지 저장 시 데스크톱 표가 캡처되도록 임시 전환
+        const desktopCardTable = document.getElementById('desktopCardTable');
+        const mobileCardList = document.getElementById('mobileCardList');
+        if (mode === 'card' && desktopCardTable && mobileCardList) {
+            desktopCardTable.classList.remove('d-none', 'd-md-block');
+            mobileCardList.classList.remove('d-block', 'd-md-none');
+            mobileCardList.style.display = 'none';
+        }
+
         try {
             await new Promise(resolve => setTimeout(resolve, 80));
 
@@ -1024,6 +1305,11 @@
             console.error("html2canvas error:", err);
             alert("이미지 생성 중 오류가 발생했습니다. 브라우저의 [인쇄하기] 메뉴에서 PDF로 저장하실 수 있습니다.");
         } finally {
+            if (mode === 'card' && desktopCardTable && mobileCardList) {
+                desktopCardTable.classList.add('d-none', 'd-md-block');
+                mobileCardList.classList.add('d-block', 'd-md-none');
+                mobileCardList.style.display = '';
+            }
             targetElement.style.overflow = prevOverflow;
             gridView.style.display = prevGridDisplay;
             cardView.style.display = prevCardDisplay;
