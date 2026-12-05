@@ -2444,6 +2444,7 @@ async def circle_rounding_score_save(request: Request, db: AsyncSession = Depend
 
 
 @app.get("/circleRoundingView/{roundingNo}", response_class=HTMLResponse)
+@app.get("/RoundingView/{roundingNo}", response_class=HTMLResponse)
 async def circle_rounding_view(request: Request, roundingNo: int, db: AsyncSession = Depends(get_db)):
     # 1. 라운딩 정보 & 써클명 조회
     query = text("""
@@ -2636,6 +2637,7 @@ async def circle_rounding_view(request: Request, roundingNo: int, db: AsyncSessi
 
     user_No = request.session.get("user_No")
     user_Role = request.session.get("user_Role")
+    is_logged_in = bool(user_No)
     can_edit = bool(user_No and user_Role in ["ADMIN", "USER", "CUSER"])
 
     return templates.TemplateResponse("board/circleRoundingView.html", {
@@ -2648,6 +2650,7 @@ async def circle_rounding_view(request: Request, roundingNo: int, db: AsyncSessi
         "matrix_rows": matrix_rows,
         "teams": teams_data,
         "total_players": total_players,
+        "is_logged_in": is_logged_in,
         "can_edit": can_edit,
         "leaderboard": leaderboard,
         "awards_list": awards_list,

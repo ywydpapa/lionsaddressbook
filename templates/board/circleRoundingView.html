@@ -369,14 +369,16 @@
     <!-- 상단 도구 모음: 탭 전환, 인쇄, 공유, 수정 (화면 출력용) -->
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 no-print">
         <div class="d-flex align-items-center mb-2">
-            {% if circle_no %}
-            <a href="/circleRounding/{{ circle_no }}" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm">
-                <i class="fas fa-arrow-left mr-1"></i>목록으로
-            </a>
-            {% else %}
-            <button type="button" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm" onclick="window.history.back()">
-                <i class="fas fa-arrow-left mr-1"></i>뒤로가기
-            </button>
+            {% if is_logged_in %}
+                {% if circle_no %}
+                <a href="/circleRounding/{{ circle_no }}" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm">
+                    <i class="fas fa-arrow-left mr-1"></i>목록으로
+                </a>
+                {% else %}
+                <button type="button" class="btn btn-outline-secondary btn-sm mr-2 shadow-sm" onclick="window.history.back()">
+                    <i class="fas fa-arrow-left mr-1"></i>뒤로가기
+                </button>
+                {% endif %}
             {% endif %}
 
             <!-- 뷰 모드 전환 탭 (3개 모드) -->
@@ -909,6 +911,14 @@
 
     // URL 파라미터 체크 (예: ?tab=leaderboard)
     document.addEventListener("DOMContentLoaded", function() {
+        {% if not is_logged_in %}
+        // 로그인 정보가 없는 경우 로드 후 주소 경로를 /RoundingView/... 로 변경
+        const targetPath = '/RoundingView/{{ rounding.roundingNo }}';
+        if (window.location.pathname !== targetPath) {
+            window.history.replaceState(null, '', targetPath + window.location.search + window.location.hash);
+        }
+        {% endif %}
+
         const urlParams = new URLSearchParams(window.location.search);
         const reqTab = urlParams.get('tab');
         if (reqTab === 'leaderboard') {
