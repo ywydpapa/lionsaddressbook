@@ -98,6 +98,16 @@ async def send_fcm_topic_notice_region(regionno: int, title: str, body: str):
     response = await asyncio.to_thread(messaging.send, message)
     return response
 
+async def send_fcm_topic_notice_circle(circleno: int, title: str, body: str):
+    topic = f"circle_{circleno}"
+    message = messaging.Message(
+        notification=messaging.Notification(title=title, body=body),
+        data={"circleNo": str(circleno)},
+        topic=topic,
+    )
+    response = await asyncio.to_thread(messaging.send, message)
+    return response
+
 # 이미지 처리 함수
 async def save_thumbnail(image_data: bytes, memberno: int, size=(100, 100)):
     def process():
@@ -681,20 +691,36 @@ async def get_upcoming_birthdays(db: AsyncSession, start_date_str: str, end_date
 
     try:
         # DB에서 memberBirth(날짜)와 isSolarbirth(양/음력 구분) 컬럼을 함께 조회
-        query = text(
-            """
-            SELECT m.memberNo, m.memberName, m.memberBirth, m.isSolarbirth
-            FROM lionsMember m
-            WHERE m.clubNo = :clubno and m.memberBirth < '2020-01-01'
-            """
-        )
-        result = await db.execute(query, {"clubno": clubno})
+        if clubno and int(clubno) > 0:
+            query = text(
+                """
+                SELECT m.memberNo, m.memberName, m.memberBirth, m.isSolarbirth, lc.clubName
+                FROM lionsMember m
+                LEFT JOIN lionsClub lc ON m.clubNo = lc.clubNo
+                WHERE m.clubNo = :clubno
+                  AND m.memberBirth IS NOT NULL
+                  AND m.memberBirth < '2020-01-01'
+                """
+            )
+            result = await db.execute(query, {"clubno": clubno})
+        else:
+            query = text(
+                """
+                SELECT m.memberNo, m.memberName, m.memberBirth, m.isSolarbirth, lc.clubName
+                FROM lionsMember m
+                LEFT JOIN lionsClub lc ON m.clubNo = lc.clubNo
+                WHERE m.memberBirth IS NOT NULL
+                  AND m.memberBirth < '2020-01-01'
+                """
+            )
+            result = await db.execute(query)
         rows = result.fetchall()
 
         for row in rows:
             member_no = row.memberNo
             member_name = row.memberName
             birth_date = row.memberBirth
+            club_name = row.clubName or ""
 
             # 생일 데이터가 없는 회원은 건너뜀
             if not birth_date:
@@ -727,6 +753,7 @@ async def get_upcoming_birthdays(db: AsyncSession, start_date_str: str, end_date
                 upcoming_birthdays.append({
                     "memberNo": member_no,
                     "memberName": member_name,
+                    "clubName": club_name,
                     "originalBirth": birth_date.isoformat(),  # YYYY-MM-DD 형태로 출력
                     "thisYearBirthday": this_year_birthday.isoformat(),
                     "birthType": birth_type_str

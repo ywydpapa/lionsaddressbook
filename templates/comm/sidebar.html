@@ -58,6 +58,7 @@
                 <a class="collapse-item" href="/myclubStaff/{{ user_clubno}}">클럽집행부 관리</a>
                 <a class="collapse-item" href="/myclubmemberList/{{ user_clubno}}">클럽회원 관리</a>
                 <a class="collapse-item" href="/editmyclub/{{ user_clubno}}">클럽문서 관리</a>
+                <a class="collapse-item" href="/birthday_list">클럽 생일자 관리</a>
                 <a class="collapse-item" href="/circleList">써클관리</a>
                 {% endif %}
             </div>
@@ -83,6 +84,10 @@
                 <a class="collapse-item" href="/memberList">회원목록</a>
                 {% endif %}
                 {% if user_Role == 'ADMIN' %}
+                {% if not user_region or user_region == 0 %}
+                <a class="collapse-item" href="/userList">사용자 관리</a>
+                <a class="collapse-item" href="/secCodeManage">앱 로그인(secCode) 관리</a>
+                {% endif %}
                 <a class="collapse-item" href="/rankList">직책목록</a>
                 <a class="collapse-item" href="/memberList">회원목록</a>
                 <a class="collapse-item" href="/clubList">클럽목록</a>
@@ -124,6 +129,11 @@
         <a class="nav-link" href="/membersms/{{ user_clubno }}">
             <i class="fas fa-fw fa-chart-area"></i>
             <span>클럽 회원 개별 문자 전송</span></a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" href="/circlemembersms">
+            <i class="fas fa-fw fa-bell"></i>
+            <span>써클 회원 개별 알림 전송</span></a>
     </li>
     <li class="nav-item">
         <a class="nav-link" href="/requestList">

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include '/comm/adheader.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include '/comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include '/comm/adtopbar.html' %}
+            <div class="container-fluid">
+
+                <!-- 헤더 -->
+                <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800">
+                            <i class="fas fa-key text-warning mr-2"></i>앱 로그인(secCode) 관리
+                        </h1>
+                        <p class="text-muted small mb-0">
+                            클럽·써클별 또는 중복/더미 전화번호 회원의 <code>memberSeccode</code>를 공란으로 만들어 앱 로그인을 차단하거나 복원합니다.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm shadow-sm font-weight-bold mt-2 mt-md-0" onclick="runBulkAction('clear_duplicates')">
+                        <i class="fas fa-ban mr-1"></i>중복·더미 secCode 일괄 차단 ({{ stats.dupCnt }}명)
+                    </button>
+                </div>
+
+                <!-- 요약 카드 -->
+                <div class="row mb-4">
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-primary shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">전체 회원</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.totalCnt }}명</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-success shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">로그인 활성 (secCode 있음)</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.activeCnt }}명</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-secondary shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">로그인 차단 (secCode 공란)</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">{{ stats.blockedCnt }}명</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-danger shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">중복·더미 secCode 주의</div>
+                                <div class="h5 mb-0 font-weight-bold text-danger">{{ stats.dupCnt }}명</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 필터 및 클럽/써클 일괄 처리 바 -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-body py-3">
+                        <form method="get" action="/secCodeManage" id="filterForm" class="form-row align-items-end">
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">클럽별 필터</label>
+                                <select name="clubno" id="filterClubno" class="form-control form-control-sm">
+                                    <option value="">전체 클럽</option>
+                                    {% for c in club_list %}
+                                    <option value="{{ c[0] }}" {% if filter_clubno == (c[0]|string) %}selected{% endif %}>{{ c[1] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">써클별 필터</label>
+                                <select name="circleno" id="filterCircleno" class="form-control form-control-sm">
+                                    <option value="">전체 (써클 무관)</option>
+                                    <option value="-1" {% if filter_circleno == '-1' %}selected{% endif %}>써클 미소속 회원만</option>
+                                    {% for ci in circle_list %}
+                                    <option value="{{ ci[0] }}" {% if filter_circleno == (ci[0]|string) %}selected{% endif %}>{{ ci[1] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group col-md-2 mb-2">
+                                <label class="small font-weight-bold">로그인 상태</label>
+                                <select name="status" id="filterStatus" class="form-control form-control-sm">
+                                    <option value="">전체 상태</option>
+                                    <option value="DUP" {% if filter_status == 'DUP' %}selected{% endif %}>중복/더미 번호만</option>
+                                    <option value="ACTIVE" {% if filter_status == 'ACTIVE' %}selected{% endif %}>로그인 활성</option>
+                                    <option value="BLOCKED" {% if filter_status == 'BLOCKED' %}selected{% endif %}>로그인 차단(공란)</option>
+                                </select>
+                            </div>
+                            <div class="form-group col-md-2 mb-2">
+                                <label class="small font-weight-bold">성명 / 번호 검색</label>
+                                <input type="text" name="q" class="form-control form-control-sm" value="{{ filter_q }}" placeholder="이름, 전화번호...">
+                            </div>
+                            <div class="form-group col-md-2 mb-2">
+                                <button type="submit" class="btn btn-primary btn-sm btn-block font-weight-bold">
+                                    <i class="fas fa-search mr-1"></i>조회
+                                </button>
+                            </div>
+                        </form>
+
+                        <!-- 일괄 처리 도구 모음 -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 mt-2 border-top" style="gap: 8px;">
+                            <div>
+                                <button type="button" class="btn btn-outline-danger btn-sm font-weight-bold mr-1" onclick="runSelectedAction('clear_selected')">
+                                    <i class="fas fa-user-slash mr-1"></i>선택 회원 secCode 공란(차단)
+                                </button>
+                                <button type="button" class="btn btn-outline-success btn-sm font-weight-bold" onclick="runSelectedAction('restore_selected')">
+                                    <i class="fas fa-user-check mr-1"></i>선택 회원 전화번호로 복원(활성)
+                                </button>
+                            </div>
+                            {% if filter_clubno or filter_circleno %}
+                            <div>
+                                <button type="button" class="btn btn-danger btn-sm font-weight-bold mr-1" onclick="runFilterAction('clear_filter')">
+                                    <i class="fas fa-ban mr-1"></i>선택한 클럽/써클 전체 차단
+                                </button>
+                                <button type="button" class="btn btn-success btn-sm font-weight-bold" onclick="runFilterAction('restore_filter')">
+                                    <i class="fas fa-check mr-1"></i>선택한 클럽/써클 전체 복원
+                                </button>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 회원 목록 테이블 -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-primary">조회 결과 ({{ members|length }}명)</h6>
+                        <small class="text-muted">* 필터 미지정 시 최대 300명까지 표시됩니다.</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover text-center" id="secTable" width="100%" cellspacing="0">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th style="width: 40px;"><input type="checkbox" id="checkAll" onclick="toggleAllChecks(this)"></th>
+                                        <th>성명</th>
+                                        <th>소속 클럽</th>
+                                        <th>직책</th>
+                                        <th>연락처 (memberPhone)</th>
+                                        <th>현재 secCode</th>
+                                        <th>로그인 상태</th>
+                                        <th>소속 써클</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in members %}
+                                    <tr style="vertical-align: middle;">
+                                        <td><input type="checkbox" class="member-chk" value="{{ m.memberNo }}"></td>
+                                        <td class="font-weight-bold text-dark">{{ m.memberName }}</td>
+                                        <td class="small">{{ m.clubName if m.clubName else '-' }}</td>
+                                        <td class="small text-muted">{{ m.rankTitlekor if m.rankTitlekor else '-' }}</td>
+                                        <td>{{ m.memberPhone if m.memberPhone else '-' }}</td>
+                                        <td class="font-weight-bold">
+                                            {% if m.memberSeccode %}
+                                                <code>{{ m.memberSeccode }}</code>
+                                            {% else %}
+                                                <span class="text-muted small">(공란)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if not m.memberSeccode %}
+                                            <span class="badge badge-secondary px-2 py-1">차단됨</span>
+                                            {% elif m.isDup %}
+                                            <span class="badge badge-danger px-2 py-1">중복/더미 주의</span>
+                                            {% else %}
+                                            <span class="badge badge-success px-2 py-1">활성</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small text-muted text-left">{{ m.circleNames if m.circleNames else '-' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        <footer class="sticky-footer bg-white">
+            <div class="container my-auto">
+                <div class="copyright text-center my-auto">
+                    <span>Copyright &copy; SOFTCORE 2026</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+</div>
+<a class="scroll-to-top rounded" href="#page-top"><i class="fas fa-angle-up"></i></a>
+
+{% include '/comm/adscript.html' %}
+
+<script>
+    $(document).ready(function() {
+        $('#secTable').DataTable({
+            pageLength: 50,
+            order: [],
+            language: {
+                search: "표 내 검색:",
+                lengthMenu: "_MENU_ 개씩 보기",
+                info: "총 _TOTAL_명 중 _START_ ~ _END_",
+                paginate: { previous: "이전", next: "다음" },
+                zeroRecords: "조건에 맞는 회원이 없습니다."
+            }
+        });
+    });
+
+    function toggleAllChecks(master) {
+        document.querySelectorAll('.member-chk').forEach(chk => {
+            chk.checked = master.checked;
+        });
+    }
+
+    async function runSelectedAction(action) {
+        const memberNos = Array.from(document.querySelectorAll('.member-chk:checked')).map(c => parseInt(c.value, 10));
+        if (memberNos.length === 0) {
+            alert("대상 회원을 먼저 체크해 주세요.");
+            return;
+        }
+        const msg = action === 'clear_selected'
+            ? `선택한 ${memberNos.length}명의 memberSeccode를 공란으로 만들어 앱 로그인을 차단하시겠습니까?`
+            : `선택한 ${memberNos.length}명의 memberSeccode를 연락처 번호로 복원하시겠습니까?`;
+        if (!confirm(msg)) return;
+
+        await sendAction({ action, memberNos });
+    }
+
+    async function runFilterAction(action) {
+        const clubno = document.getElementById('filterClubno').value;
+        const circleno = document.getElementById('filterCircleno').value;
+        const msg = action === 'clear_filter'
+            ? "현재 선택한 클럽/써클 조건에 해당하는 모든 회원의 secCode를 공란(차단) 처리하시겠습니까?"
+            : "현재 선택한 클럽/써클 조건에 해당하는 모든 회원의 secCode를 연락처 번호로 복원하시겠습니까?";
+        if (!confirm(msg)) return;
+
+        await sendAction({ action, clubno, circleno });
+    }
+
+    async function runBulkAction(action) {
+        if (!confirm("중복된 secCode 및 더미 번호(01000000000 등)를 보유한 모든 회원의 secCode를 일괄 공란 처리하여 로그인을 차단하시겠습니까?")) {
+            return;
+        }
+        await sendAction({ action });
+    }
+
+    async function sendAction(payload) {
+        const resp = await fetch('/secCodeManageAction', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (res.status === 'success') {
+            alert(res.message);
+            window.location.href = '/secCodeManage' + window.location.search;
+        } else {
+            alert("처리 실패: " + (res.message || "오류가 발생했습니다."));
+        }
+    }
+</script>
+</body>
+</html>

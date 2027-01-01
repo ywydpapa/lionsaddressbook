@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include '/comm/adheader.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include '/comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include '/comm/adtopbar.html' %}
+            <div class="container-fluid">
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800">
+                            <i class="fas fa-bell text-primary mr-2"></i>써클 회원 개별 알림 보내기
+                        </h1>
+                        <p class="text-muted small mb-0">
+                            선택한 써클 회원들에게 개별 푸시 알림(메시지)을 전송합니다.
+                        </p>
+                    </div>
+                    <div class="form-inline mt-2 mt-md-0">
+                        <label class="small font-weight-bold mr-2">대상 써클:</label>
+                        <select class="form-control form-control-sm font-weight-bold" onchange="if(this.value) window.location.href='/circlemembersms/' + this.value;">
+                            {% for c in circle_list %}
+                            <option value="{{ c[0] }}" {% if c[0] == circleno %}selected{% endif %}>{{ c[1] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                {% if sent_count and sent_count > 0 %}
+                <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="fas fa-check-circle mr-1"></i>
+                    <strong>{{ sent_count }}명</strong>의 써클 회원에게 개별 알림을 성공적으로 전송했습니다.
+                    <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
+                </div>
+                {% endif %}
+
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 bg-white d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            {{ circledtl[1] if circledtl else '써클' }} (총 {{ user_list|length }}명)
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" id="editor-form" action="/sendcirclemembersms/{{ circleno }}">
+                            <table class="table table-bordered">
+                                <tbody>
+                                    <tr>
+                                        <th class="bg-light text-center align-middle" style="width: 140px;">수신자 선택</th>
+                                        <td>
+                                            <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                                                <input type="text" id="memberFilterInput" class="form-control form-control-sm" style="max-width: 260px;" placeholder="회원 이름 또는 클럽명 검색...">
+                                                <div>
+                                                    <button type="button" class="btn btn-outline-primary btn-sm" id="moveAllRight">전체 선택 &gt;&gt;</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="moveAllLeft">&lt;&lt; 전체 해제</button>
+                                                </div>
+                                            </div>
+                                            <div style="display: flex; gap: 10px; align-items: stretch;">
+                                                <!-- 왼쪽: 써클 전체 회원 목록 -->
+                                                <select class="form-control" id="allUsers" multiple size="10" style="width: 45%;">
+                                                    {% for user in user_list %}
+                                                    <option value="{{ user.memberNo }}">{{ user.memberName }}{% if user.clubName %} ({{ user.clubName }}){% endif %}</option>
+                                                    {% endfor %}
+                                                </select>
+                                                <div style="display: flex; flex-direction: column; justify-content: center; gap: 8px;">
+                                                    <button type="button" id="toRight" class="btn btn-secondary btn-sm">&gt;&gt;</button>
+                                                    <button type="button" id="toLeft" class="btn btn-secondary btn-sm">&lt;&lt;</button>
+                                                </div>
+                                                <!-- 오른쪽: 선택된 수신자 목록 -->
+                                                <select class="form-control" id="selectedUsers" name="seluser" multiple size="10" style="width: 45%;"></select>
+                                            </div>
+                                            <small class="text-muted d-block mt-1">더블클릭하거나 &gt;&gt; 버튼으로 수신자를 오른쪽으로 이동하세요. (<span id="selectedCount">0</span>명 선택됨)</small>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light text-center align-middle">알림 제목 <span class="text-danger">*</span></th>
+                                        <td>
+                                            <input class="form-control form-control-sm" id="smstitle" name="smstitle" type="text" placeholder="예: [{{ circledtl[1] if circledtl else '써클' }}] 긴급 공지 안내" required>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th class="bg-light text-center align-middle">알림 내용 <span class="text-danger">*</span></th>
+                                        <td>
+                                            <textarea class="form-control form-control-sm" name="smsmessage" id="smsmessage" rows="3" placeholder="전송할 알림 메시지 내용을 입력하세요." required></textarea>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="2" class="text-center">
+                                            <button type="submit" class="btn btn-primary btn-sm px-5 font-weight-bold" id="sendBtn" disabled>
+                                                <i class="fas fa-paper-plane mr-1"></i>선택 회원에게 알림 전송
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        <footer class="sticky-footer bg-white">
+            <div class="container my-auto">
+                <div class="copyright text-center my-auto">
+                    <span>Copyright &copy; SOFTCORE 2026</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+</div>
+<a class="scroll-to-top rounded" href="#page-top"><i class="fas fa-angle-up"></i></a>
+
+{% include '/comm/adscript.html' %}
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    const allUsers = document.getElementById('allUsers');
+    const selectedUsers = document.getElementById('selectedUsers');
+    const toRight = document.getElementById('toRight');
+    const toLeft = document.getElementById('toLeft');
+    const moveAllRight = document.getElementById('moveAllRight');
+    const moveAllLeft = document.getElementById('moveAllLeft');
+    const sendBtn = document.getElementById('sendBtn');
+    const selectedCount = document.getElementById('selectedCount');
+    const filterInput = document.getElementById('memberFilterInput');
+
+    updateSendBtn();
+
+    allUsers.ondblclick = function() {
+        moveSelected(allUsers, selectedUsers);
+        updateSendBtn();
+    };
+    selectedUsers.ondblclick = function() {
+        moveSelected(selectedUsers, allUsers);
+        updateSendBtn();
+    };
+
+    toRight.onclick = function() {
+        moveSelected(allUsers, selectedUsers);
+        updateSendBtn();
+    };
+    toLeft.onclick = function() {
+        moveSelected(selectedUsers, allUsers);
+        updateSendBtn();
+    };
+
+    moveAllRight.onclick = function() {
+        Array.from(allUsers.options).forEach(opt => {
+            if (opt.style.display !== 'none') {
+                selectedUsers.appendChild(opt);
+            }
+        });
+        updateSendBtn();
+    };
+
+    moveAllLeft.onclick = function() {
+        Array.from(selectedUsers.options).forEach(opt => {
+            allUsers.appendChild(opt);
+        });
+        updateSendBtn();
+    };
+
+    filterInput.oninput = function() {
+        const kw = filterInput.value.trim().toLowerCase();
+        Array.from(allUsers.options).forEach(opt => {
+            opt.style.display = opt.textContent.toLowerCase().includes(kw) ? '' : 'none';
+        });
+    };
+
+    document.getElementById('editor-form').onsubmit = function(e) {
+        if (selectedUsers.options.length === 0) {
+            e.preventDefault();
+            return false;
+        }
+        for (let option of selectedUsers.options) {
+            option.selected = true;
+        }
+    };
+
+    function moveSelected(from, to) {
+        const selected = Array.from(from.selectedOptions);
+        selected.forEach(option => to.appendChild(option));
+    }
+
+    function updateSendBtn() {
+        const cnt = selectedUsers.options.length;
+        selectedCount.textContent = cnt;
+        sendBtn.disabled = cnt === 0;
+    }
+});
+</script>
+</body>
+</html>

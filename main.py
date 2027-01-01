@@ -19,6 +19,9 @@ from PIL import Image
 import io
 import os
 import json
+import base64
+import re
+import httpx
 from typing import Optional
 from urllib.parse import quote
 
@@ -145,7 +148,7 @@ async def login_form(request: Request):
 async def login(request: Request, response: Response, username: str = Form(...), password: str = Form(...),
                 db: AsyncSession = Depends(get_db)):
     query = text(
-        "SELECT userNo, userName, userRole, defaultRegion, defaultClubno, userPassword FROM lionsUser WHERE userId = :username")
+        "SELECT userNo, userName, userRole, defaultRegion, defaultClubno, userPassword FROM lionsUser WHERE userId = :username AND COALESCE(attrib, '') NOT LIKE '%XXX%'")
     result = await db.execute(query, {"username": username})
     user = result.fetchone()
 
@@ -404,12 +407,28 @@ async def memberDetail(request: Request, memberno: int, from_club: Optional[int]
                 origin_clubname = club[1]
                 break
 
+    # 회원의 소속 써클 목록 조회
+    mc_res = await db.execute(text("""
+        SELECT cm.cmId, cm.circleNo, lc.circleName, lc.circleType,
+               COALESCE(lr.rankTitlekor, '회원') AS circleRankTitle,
+               cm.circlePeriod
+        FROM circleMember cm
+        JOIN lionsCircle lc ON cm.circleNo = lc.circleNo
+        LEFT JOIN lionsRank lr ON cm.rankNo = lr.rankNo
+        WHERE cm.memberNo = :memberno
+          AND cm.attrib = '1000010000'
+          AND COALESCE(lc.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY lc.circleName ASC
+    """), {"memberno": memberno})
+    member_circles = [dict(r._mapping) for r in mc_res.fetchall()]
+
     return templates.TemplateResponse("member/memberDetail.html", {
         "request": request, "user_No": user_No, "user_Name": request.session.get("user_Name"),
         "user_Role": request.session.get("user_Role"), "memberdtl": memberdtl, "myphoto": myphoto,
         "clublist": clublist, "ranklist": ranklist, "ncphoto": ncphoto, "spphoto": spphoto,
         "user_region": request.session.get("user_Region"), "user_clubno": request.session.get("user_Clubno"),
-        "origin_clubno": origin_clubno, "origin_clubname": origin_clubname
+        "origin_clubno": origin_clubno, "origin_clubname": origin_clubname,
+        "member_circles": member_circles
     })
 
 @app.get("/mymemberdetail/{memberno}", response_class=HTMLResponse)
@@ -433,13 +452,63 @@ async def mymemberDetail(request: Request, memberno: int, from_club: Optional[in
                 origin_clubname = club[1]
                 break
 
+    # 회원의 소속 써클 목록 조회
+    mc_res = await db.execute(text("""
+        SELECT cm.cmId, cm.circleNo, lc.circleName, lc.circleType,
+               COALESCE(lr.rankTitlekor, '회원') AS circleRankTitle,
+               cm.circlePeriod
+        FROM circleMember cm
+        JOIN lionsCircle lc ON cm.circleNo = lc.circleNo
+        LEFT JOIN lionsRank lr ON cm.rankNo = lr.rankNo
+        WHERE cm.memberNo = :memberno
+          AND cm.attrib = '1000010000'
+          AND COALESCE(lc.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY lc.circleName ASC
+    """), {"memberno": memberno})
+    member_circles = [dict(r._mapping) for r in mc_res.fetchall()]
+
     return templates.TemplateResponse("myclub/mymemberDetail.html", {
         "request": request, "user_No": user_No, "user_Name": request.session.get("user_Name"),
         "user_Role": request.session.get("user_Role"), "memberdtl": memberdtl, "myphoto": myphoto,
         "clublist": clublist, "ranklist": ranklist, "ncphoto": ncphoto, "spphoto": spphoto,
         "user_region": request.session.get("user_Region"), "user_clubno": user_clubno,
-        "origin_clubno": origin_clubno, "origin_clubname": origin_clubname
+        "origin_clubno": origin_clubno, "origin_clubname": origin_clubname,
+        "member_circles": member_circles
     })
+
+
+@app.post("/member/leavecircle/{cmid}")
+async def member_leave_circle(request: Request, cmid: int, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    password = (data.get("password") or "").strip()
+    if not password:
+        return JSONResponse({"status": "error", "message": "탈퇴를 진행하려면 로그인 암호를 입력해 주세요."}, status_code=400)
+
+    # 현재 로그인 사용자의 비밀번호 확인
+    u_res = await db.execute(text("""
+        SELECT userPassword FROM lionsUser
+        WHERE userNo = :userNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"userNo": user_No})
+    u_row = u_res.fetchone()
+    stored_pw = u_row[0] if u_row and u_row[0] else ""
+
+    if not (verify_password(password, stored_pw) or stored_pw.strip() == password):
+        return JSONResponse({"status": "error", "message": "암호가 일치하지 않습니다."}, status_code=403)
+
+    await db.execute(text("""
+        UPDATE circleMember
+        SET attrib = 'XXXDELXXX'
+        WHERE cmId = :cmid
+    """), {"cmid": cmid})
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "소속 써클에서 탈퇴 처리되었습니다."})
 
 
 @app.post("/update_memberdtl/{memberno}", response_class=HTMLResponse)
@@ -1025,6 +1094,22 @@ async def update_circlenot(request: Request, messageno: int, db: AsyncSession = 
     result2 = await db.execute(query2, {"messageNo": messageno})
     circleno = result2.fetchone()[0]
 
+    # 써클 공지 수정 시 써클 회원들에게 개별 FCM 알림 발송
+    try:
+        c_members = await get_circlememberlist(circleno, db)
+        notice_title = json_data.get("nottitle") or "써클 공지 수정"
+        for m in c_members:
+            try:
+                await send_fcm_topic_notice_member(
+                    memberno=m[0],
+                    title="써클 공지사항 변경",
+                    body=notice_title
+                )
+            except Exception:
+                pass
+    except Exception as e:
+        print("circle notice update FCM error:", e)
+
     return RedirectResponse(f"/listcirclenotice/{circleno}", status_code=303)
 
 
@@ -1136,9 +1221,22 @@ async def insertcirclenotice(request: Request, circleno: int, db: AsyncSession =
     query2 = text(f"Select circleName from lionsCircle where circleNo = :circleNo")
     result = await db.execute(query2, {"circleNo": circleno})
     circlename = result.fetchone()
+    circle_title = f"[{circlename[0]}] 새 공지사항" if circlename else "새로운 써클 공지사항"
 
-    # 나중에 주석을 해제할 경우를 대비해 json_data로 변경해 두었습니다.
-    #    await send_fcm_topic_notice(circleno=circleno, title="새로운 써클 공지사항", body=json_data.get("nottitle") or "써클공지")
+    # 써클 회원들에게 개별 FCM 알림 발송
+    try:
+        c_members = await get_circlememberlist(circleno, db)
+        for m in c_members:
+            try:
+                await send_fcm_topic_notice_member(
+                    memberno=m[0],
+                    title=circle_title,
+                    body=json_data.get("nottitle") or "써클공지"
+                )
+            except Exception:
+                pass
+    except Exception as e:
+        print("circle notice insert FCM error:", e)
 
     return RedirectResponse(f"/listcirclenotice/{circleno}", status_code=303)
 
@@ -1160,6 +1258,72 @@ async def sendmembersms(request: Request, clubno: int, db: AsyncSession = Depend
     for memberno in selusers:
         await send_fcm_topic_notice_member(memberno=memberno, title=smstitle or "개별통지", body=smsmessage or "개별통지")
     return RedirectResponse(f"/membersms/{request.session.get('user_Clubno')}", status_code=303)
+
+
+@app.get("/circlemembersms", response_class=HTMLResponse)
+async def circlemembersms_default(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+    user_Role = request.session.get("user_Role")
+    if user_Role == "CUSER":
+        default_circle = request.session.get("user_Circleno") or request.session.get("user_Clubno") or 1
+        return RedirectResponse(url=f"/circlemembersms/{default_circle}", status_code=303)
+
+    circle_list = await get_circlelist(db)
+    first_circle = circle_list[0][0] if circle_list else 1
+    return RedirectResponse(url=f"/circlemembersms/{first_circle}", status_code=303)
+
+
+@app.get("/circlemembersms/{circleno}", response_class=HTMLResponse)
+async def circlemembersms(request: Request, circleno: int, sent: int = 0, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+
+    circle_list = await get_circlelist(db)
+    circledtl = await get_circledtl(circleno, db)
+    user_list = await get_circlememberlist(circleno, db)
+
+    return templates.TemplateResponse("board/circlemembersms.html", {
+        "request": request,
+        "user_No": user_No,
+        "user_Name": request.session.get("user_Name"),
+        "user_Role": request.session.get("user_Role"),
+        "user_region": request.session.get("user_Region"),
+        "user_clubno": request.session.get("user_Clubno"),
+        "circleno": circleno,
+        "circledtl": circledtl,
+        "circle_list": circle_list,
+        "user_list": user_list,
+        "sent_count": sent
+    })
+
+
+@app.post("/sendcirclemembersms/{circleno}", response_class=HTMLResponse)
+async def sendcirclemembersms(request: Request, circleno: int, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+
+    form_data = await request.form()
+    smstitle = form_data.get("smstitle")
+    smsmessage = form_data.get("smsmessage")
+    selusers = form_data.getlist("seluser")
+
+    sent_count = 0
+    for memberno in selusers:
+        try:
+            await send_fcm_topic_notice_member(
+                memberno=memberno,
+                title=smstitle or "써클 개별통지",
+                body=smsmessage or "써클 개별통지"
+            )
+            sent_count += 1
+        except Exception as e:
+            print(f"sendcirclemembersms error (memberNo={memberno}):", e)
+
+    return RedirectResponse(f"/circlemembersms/{circleno}?sent={sent_count}", status_code=303)
 
 
 @app.post("/updateclub/{clubno}", response_class=HTMLResponse)
@@ -2443,6 +2607,106 @@ async def circle_rounding_score_save(request: Request, db: AsyncSession = Depend
         return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
 
 
+@app.post("/circleRoundingScoreOcr")
+async def circle_rounding_score_ocr(
+    request: Request,
+    roundingNo: int = Form(...),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db)
+):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+
+    gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_api_key:
+        return JSONResponse({
+            "status": "fallback_client_ocr",
+            "message": "서버에 GEMINI_API_KEY가 설정되어 있지 않아 브라우저 OCR 모드로 전환합니다."
+        })
+
+    try:
+        raw_bytes = await file.read()
+        if not raw_bytes:
+            return JSONResponse({"status": "error", "message": "빈 이미지 파일입니다."}, status_code=400)
+
+        # Pillow로 이미지 최적화 (최대 1600px, JPEG 변환)
+        img = Image.open(io.BytesIO(raw_bytes))
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        max_dim = 1600
+        if max(img.size) > max_dim:
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=88)
+        img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
+        # 등록된 참가자 명단 조회 (오인식 방지를 위한 힌트 제공)
+        p_res = await db.execute(text("""
+            SELECT memberName
+            FROM circleRoundingMember
+            WHERE roundingNo = :roundingNo AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+        """), {"roundingNo": roundingNo})
+        player_names = [r[0] for r in p_res.fetchall() if r[0]]
+        names_hint = ", ".join(player_names) if player_names else "없음"
+
+        prompt = f"""당신은 골프 대회 성적표(스마트스코어 스크린샷 또는 골프장 스코어카드/순위표) 이미지에서 참가자별 성적 데이터를 정확히 추출하는 도우미입니다.
+
+[참고: 현재 라운딩 등록 참가자 명단]
+{names_hint}
+
+이미지에서 읽을 수 있는 모든 선수의 성적 데이터를 아래 JSON 배열 형식으로만 출력하세요. 마크다운 코드블록(```json 등) 없이 순수 JSON 배열만 반환하세요.
+각 항목 필드:
+- "name": 선수 성명 (문자열, 위 참고 명단과 유사한 이름이 있으면 해당 한글 이름으로 보정, 성명 뒤 'L'은 제외)
+- "grossScore": 그로스/총타수 (정수, 없으면 null)
+- "handicap": 핸디캡 (숫자 또는 소수, 없으면 null)
+- "netScore": 네트 점수 (숫자 또는 소수, 없으면 null)
+- "ranking": 순위 (정수, 없으면 null)
+- "awardName": 시상명 (예: 우승, 준우승, 메달리스트, 롱기스트, 니어리스트, 행운상 등이 표기된 경우 문자열, 없으면 "")
+- "scoreMemo": 기타 비고/기록(예: 260m, 1.2m, 버디 수 등, 없으면 "")
+"""
+
+        api_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_api_key}"
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": "image/jpeg", "data": img_b64}}
+                ]
+            }],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json"
+            }
+        }
+
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(api_url, json=payload)
+
+        if resp.status_code != 200:
+            return JSONResponse({
+                "status": "error",
+                "message": f"Gemini API 호출 오류 ({resp.status_code}): {resp.text[:200]}"
+            }, status_code=500)
+
+        res_json = resp.json()
+        text_out = res_json["candidates"][0]["content"]["parts"][0]["text"].strip()
+        # 혹시 코드블록이 포함된 경우 제거
+        text_out = re.sub(r"^```(?:json)?\s*", "", text_out)
+        text_out = re.sub(r"\s*```$", "", text_out)
+        parsed_rows = json.loads(text_out)
+
+        return JSONResponse({
+            "status": "success",
+            "engine": "gemini",
+            "rows": parsed_rows
+        })
+
+    except Exception as e:
+        print("circle_rounding_score_ocr error:", e)
+        return JSONResponse({"status": "error", "message": f"이미지 분석 중 오류: {str(e)}"}, status_code=500)
+
+
 @app.get("/circleRoundingView/{roundingNo}", response_class=HTMLResponse)
 @app.get("/RoundingView/{roundingNo}", response_class=HTMLResponse)
 async def circle_rounding_view(request: Request, roundingNo: int, db: AsyncSession = Depends(get_db)):
@@ -2677,8 +2941,22 @@ async def dictList(request: Request, db: AsyncSession = Depends(get_db)):
                                        "region_list": region_list, "user_region": user_region, "user_clubno": user_clubno})
 
 
+@app.get("/birthday_list", response_class=HTMLResponse)
+async def birthday_list_default(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+    user_Role = request.session.get("user_Role")
+    user_clubno = request.session.get("user_Clubno") or 0
+    if user_Role == "ADMIN" and int(user_clubno) == 0:
+        club_list = await get_clublist(db)
+        first_club = next((c[0] for c in club_list if c[0] != 0), 0)
+        return RedirectResponse(url=f"/birthday_list/{first_club}", status_code=303)
+    return RedirectResponse(url=f"/birthday_list/{user_clubno}", status_code=303)
+
+
 @app.get("/birthday_list/{clubno}", response_class=HTMLResponse)
-async def birthday_list(request: Request,clubno:int, db: AsyncSession = Depends(get_db)):
+async def birthday_list(request: Request, clubno: int, db: AsyncSession = Depends(get_db)):
     user_No = request.session.get("user_No")
     user_Role = request.session.get("user_Role")
     user_clubno = request.session.get("user_Clubno")
@@ -2696,12 +2974,15 @@ async def birthday_list(request: Request,clubno:int, db: AsyncSession = Depends(
         print(f"생일자 목록 조회 오류: {e}")
         birthdays = []
 
+    club_list = await get_clublist(db) if user_Role == "ADMIN" else []
+
     return templates.TemplateResponse(
         name="myclub/birthday_list.html",
         context={
             "request": request,
             "birthday_list": birthdays,
             "clubno": clubno,
+            "club_list": club_list,
             "user_No": user_No,
             "user_Name": request.session.get("user_Name"),
             "user_Role": user_Role,
@@ -2739,6 +3020,7 @@ async def send_birthday_message(request: Request, clubno: int, db: AsyncSession 
         db, f"{current_year}-01-01", f"{current_year}-12-31", clubno
     )
     eligible_members = {int(birthday["memberNo"]) for birthday in birthdays}
+    name_map = {int(birthday["memberNo"]): birthday["memberName"] for birthday in birthdays}
     if any(memberno not in eligible_members for memberno in member_numbers):
         raise HTTPException(status_code=400, detail="선택 목록에 해당 클럽의 생일자가 아닌 회원이 포함되어 있습니다.")
 
@@ -2747,10 +3029,12 @@ async def send_birthday_message(request: Request, clubno: int, db: AsyncSession 
         raise HTTPException(status_code=400, detail="생일 축하 메시지를 입력해주세요.")
 
     for memberno in member_numbers:
+        member_name = name_map.get(memberno, "")
+        personalized_body = message.replace("{회원명}", member_name)
         await send_fcm_topic_notice_member(
             memberno=memberno,
-            title="생일 축하",
-            body=message,
+            title="생신 축하",
+            body=personalized_body,
         )
 
     return RedirectResponse(f"/birthday_list/{clubno}?sent={len(member_numbers)}", status_code=303)
@@ -2798,6 +3082,392 @@ async def custom_404_handler(request: Request, exc: StarletteHTTPException):
 @app.get("/contactus", response_class=HTMLResponse)
 async def contactus(request: Request):
     return templates.TemplateResponse("help/contactus.html", {"request": request})
+
+
+# ==========================================
+# 시스템 사용자(lionsUser) 관리 (ADMIN 전용)
+# ==========================================
+def is_super_admin(request: Request) -> bool:
+    """통합관리자 여부 확인 (userRole == 'ADMIN' 이고 defaultRegion == 0)"""
+    return (
+        request.session.get("user_Role") == "ADMIN"
+        and int(request.session.get("user_Region") or 0) == 0
+    )
+
+
+@app.get("/userList", response_class=HTMLResponse)
+async def user_list_page(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    user_Role = request.session.get("user_Role")
+    if not user_No:
+        return RedirectResponse(url="/")
+    if not is_super_admin(request):
+        raise HTTPException(status_code=403, detail="통합관리자만 접근할 수 있습니다.")
+
+    users_res = await db.execute(text("""
+        SELECT u.userNo, u.userId, u.userName, u.userRole, u.userMphone,
+               u.defaultRegion, u.defaultClubno,
+               DATE_FORMAT(u.loginDate, '%Y-%m-%d %H:%i') AS loginDate,
+               c.clubName,
+               ci.circleName
+        FROM lionsUser u
+        LEFT JOIN lionsClub c ON u.userRole != 'CUSER' AND u.defaultClubno = c.clubNo
+        LEFT JOIN lionsCircle ci ON u.userRole = 'CUSER' AND u.defaultClubno = ci.circleNo
+        WHERE COALESCE(u.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY CASE
+                     WHEN u.userRole = 'ADMIN' AND COALESCE(u.defaultRegion, 0) = 0 THEN 0
+                     WHEN u.userRole = 'ADMIN' AND COALESCE(u.defaultRegion, 0) > 0 THEN 1
+                     WHEN u.userRole = 'USER' THEN 2
+                     ELSE 3
+                 END,
+                 u.defaultRegion ASC, u.userNo ASC
+    """))
+    users = [dict(r._mapping) for r in users_res.fetchall()]
+
+    region_list = await get_regionlist(db)
+    club_list = await get_clublist(db)
+    circle_list = await get_circlelist(db)
+
+    return templates.TemplateResponse("admin/userList.html", {
+        "request": request,
+        "user_No": user_No,
+        "user_Name": request.session.get("user_Name"),
+        "user_Role": user_Role,
+        "user_region": request.session.get("user_Region"),
+        "user_clubno": request.session.get("user_Clubno"),
+        "users": users,
+        "region_list": region_list,
+        "club_list": club_list,
+        "circle_list": circle_list
+    })
+
+
+@app.post("/userAdd")
+async def user_add(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No or not is_super_admin(request):
+        return JSONResponse({"status": "error", "message": "통합관리자만 사용자를 추가할 수 있습니다."}, status_code=403)
+
+    data = await request.json()
+    user_id = (data.get("userId") or "").strip()
+    user_name = (data.get("userName") or "").strip()
+    user_pw = data.get("userPassword") or ""
+    role = (data.get("userRole") or "USER").strip()
+    mphone = (data.get("userMphone") or "").strip()
+    def_region = int(data.get("defaultRegion") or 0)
+    def_club = int(data.get("defaultClubno") or 0)
+
+    if not user_id or not user_name or not user_pw:
+        return JSONResponse({"status": "error", "message": "아이디, 성명, 비밀번호는 필수입니다."}, status_code=400)
+
+    chk = await db.execute(text("""
+        SELECT userNo FROM lionsUser
+        WHERE userId = :uid AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"uid": user_id})
+    if chk.fetchone():
+        return JSONResponse({"status": "error", "message": "이미 사용 중인 아이디입니다."}, status_code=400)
+
+    hashed_pw = get_password_hash(user_pw)
+    await db.execute(text("""
+        INSERT INTO lionsUser (userId, userName, userPassword, userRole, userMphone, defaultRegion, defaultClubno, attrib)
+        VALUES (:userId, :userName, :userPassword, :userRole, :userMphone, :defaultRegion, :defaultClubno, '1000010000')
+    """), {
+        "userId": user_id,
+        "userName": user_name,
+        "userPassword": hashed_pw,
+        "userRole": role,
+        "userMphone": mphone,
+        "defaultRegion": def_region,
+        "defaultClubno": def_club
+    })
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "새 사용자가 추가되었습니다."})
+
+
+@app.post("/userUpdate")
+async def user_update(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No or not is_super_admin(request):
+        return JSONResponse({"status": "error", "message": "통합관리자만 사용자를 수정할 수 있습니다."}, status_code=403)
+
+    data = await request.json()
+    target_no = int(data.get("userNo") or 0)
+    user_name = (data.get("userName") or "").strip()
+    user_pw = (data.get("userPassword") or "").strip()
+    role = (data.get("userRole") or "USER").strip()
+    mphone = (data.get("userMphone") or "").strip()
+    def_region = int(data.get("defaultRegion") or 0)
+    def_club = int(data.get("defaultClubno") or 0)
+
+    if not target_no or not user_name:
+        return JSONResponse({"status": "error", "message": "필수 정보가 누락되었습니다."}, status_code=400)
+
+    if user_pw:
+        hashed_pw = get_password_hash(user_pw)
+        await db.execute(text("""
+            UPDATE lionsUser
+            SET userName = :userName, userPassword = :userPassword, userRole = :userRole,
+                userMphone = :userMphone, defaultRegion = :defaultRegion, defaultClubno = :defaultClubno
+            WHERE userNo = :userNo
+        """), {
+            "userName": user_name, "userPassword": hashed_pw, "userRole": role,
+            "userMphone": mphone, "defaultRegion": def_region, "defaultClubno": def_club,
+            "userNo": target_no
+        })
+    else:
+        await db.execute(text("""
+            UPDATE lionsUser
+            SET userName = :userName, userRole = :userRole,
+                userMphone = :userMphone, defaultRegion = :defaultRegion, defaultClubno = :defaultClubno
+            WHERE userNo = :userNo
+        """), {
+            "userName": user_name, "userRole": role,
+            "userMphone": mphone, "defaultRegion": def_region, "defaultClubno": def_club,
+            "userNo": target_no
+        })
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "사용자 정보가 수정되었습니다."})
+
+
+@app.post("/userDelete/{target_user_no}")
+async def user_delete(request: Request, target_user_no: int, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No or not is_super_admin(request):
+        return JSONResponse({"status": "error", "message": "통합관리자만 사용자를 삭제할 수 있습니다."}, status_code=403)
+
+    if int(user_No) == int(target_user_no):
+        return JSONResponse({"status": "error", "message": "현재 로그인 중인 본인 계정은 삭제할 수 없습니다."}, status_code=400)
+
+    await db.execute(text("""
+        UPDATE lionsUser SET attrib = 'XXXDELXXX'
+        WHERE userNo = :userNo
+    """), {"userNo": target_user_no})
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "사용자가 삭제되었습니다."})
+
+
+# ==========================================
+# 앱 로그인(secCode) 활성화/차단 관리 (통합관리자 전용)
+# ==========================================
+@app.get("/secCodeManage", response_class=HTMLResponse)
+async def seccode_manage_page(
+    request: Request,
+    clubno: str = "",
+    circleno: str = "",
+    status: str = "",
+    q: str = "",
+    db: AsyncSession = Depends(get_db)
+):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+    if not is_super_admin(request):
+        raise HTTPException(status_code=403, detail="통합관리자만 접근할 수 있습니다.")
+
+    # 통계 조회
+    stat_res = await db.execute(text("""
+        SELECT
+            COUNT(*) AS totalCnt,
+            SUM(CASE WHEN COALESCE(TRIM(memberSeccode), '') != '' THEN 1 ELSE 0 END) AS activeCnt,
+            SUM(CASE WHEN COALESCE(TRIM(memberSeccode), '') = '' THEN 1 ELSE 0 END) AS blockedCnt
+        FROM lionsMember
+    """))
+    stats = dict(stat_res.fetchone()._mapping)
+
+    # 중복 secCode 목록 조회
+    dup_res = await db.execute(text("""
+        SELECT memberSeccode
+        FROM lionsMember
+        WHERE COALESCE(TRIM(memberSeccode), '') != ''
+        GROUP BY memberSeccode
+        HAVING COUNT(*) > 1
+    """))
+    dup_codes = [r[0] for r in dup_res.fetchall()]
+    dup_count_res = await db.execute(text("""
+        SELECT COUNT(*) FROM lionsMember
+        WHERE memberSeccode IN (
+              SELECT memberSeccode FROM (
+                  SELECT memberSeccode FROM lionsMember
+                  WHERE COALESCE(TRIM(memberSeccode), '') != ''
+                  GROUP BY memberSeccode HAVING COUNT(*) > 1
+              ) AS d
+          )
+    """))
+    stats["dupCnt"] = dup_count_res.scalar_one() or 0
+
+    # 필터 조건에 따른 회원 목록 조회
+    sql = """
+        SELECT lm.memberNo, lm.memberName, lm.clubNo, lc.clubName, lr.rankTitlekor,
+               lm.memberPhone, COALESCE(lm.memberSeccode, '') AS memberSeccode,
+               (SELECT GROUP_CONCAT(ci.circleName SEPARATOR ', ')
+                FROM circleMember cm
+                JOIN lionsCircle ci ON cm.circleNo = ci.circleNo
+                WHERE cm.memberNo = lm.memberNo AND cm.attrib = '1000010000'
+               ) AS circleNames
+        FROM lionsMember lm
+        LEFT JOIN lionsClub lc ON lm.clubNo = lc.clubNo
+        LEFT JOIN lionsRank lr ON lm.rankNo = lr.rankNo
+        WHERE 1=1
+    """
+    params = {}
+
+    if clubno.strip() != "":
+        sql += " AND lm.clubNo = :clubno"
+        params["clubno"] = int(clubno)
+
+    if circleno.strip() == "-1":
+        sql += """
+            AND lm.memberNo NOT IN (
+                SELECT memberNo FROM circleMember WHERE attrib = '1000010000'
+            )
+        """
+    elif circleno.strip() != "":
+        sql += """
+            AND lm.memberNo IN (
+                SELECT memberNo FROM circleMember WHERE circleNo = :circleno AND attrib = '1000010000'
+            )
+        """
+        params["circleno"] = int(circleno)
+
+    if status == "ACTIVE":
+        sql += " AND COALESCE(TRIM(lm.memberSeccode), '') != ''"
+    elif status == "BLOCKED":
+        sql += " AND COALESCE(TRIM(lm.memberSeccode), '') = ''"
+    elif status == "DUP":
+        sql += """
+            AND lm.memberSeccode IN (
+                SELECT memberSeccode FROM (
+                    SELECT memberSeccode FROM lionsMember
+                    WHERE COALESCE(TRIM(memberSeccode), '') != ''
+                    GROUP BY memberSeccode HAVING COUNT(*) > 1
+                ) AS dup_sub
+            )
+        """
+
+    if q.strip():
+        sql += " AND (lm.memberName LIKE :kw OR lm.memberPhone LIKE :kw OR lm.memberSeccode LIKE :kw)"
+        params["kw"] = f"%{q.strip()}%"
+
+    sql += " ORDER BY lc.clubName ASC, lm.memberName ASC"
+    if not (clubno.strip() or circleno.strip() or status or q.strip()):
+        sql += " LIMIT 300"
+
+    m_res = await db.execute(text(sql), params)
+    members = []
+    dup_set = set(dup_codes)
+    for r in m_res.fetchall():
+        d = dict(r._mapping)
+        d["isDup"] = bool(d["memberSeccode"] and d["memberSeccode"] in dup_set)
+        members.append(d)
+
+    club_list = await get_clublist(db)
+    circle_list = await get_circlelist(db)
+
+    return templates.TemplateResponse("admin/secCodeManage.html", {
+        "request": request,
+        "user_No": user_No,
+        "user_Name": request.session.get("user_Name"),
+        "user_Role": request.session.get("user_Role"),
+        "user_region": request.session.get("user_Region"),
+        "user_clubno": request.session.get("user_Clubno"),
+        "stats": stats,
+        "members": members,
+        "club_list": club_list,
+        "circle_list": circle_list,
+        "filter_clubno": clubno,
+        "filter_circleno": circleno,
+        "filter_status": status,
+        "filter_q": q
+    })
+
+
+@app.post("/secCodeManageAction")
+async def seccode_manage_action(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No or not is_super_admin(request):
+        return JSONResponse({"status": "error", "message": "통합관리자만 실행할 수 있습니다."}, status_code=403)
+
+    data = await request.json()
+    action = data.get("action")  # clear_selected, restore_selected, clear_duplicates, clear_filter, restore_filter
+    member_nos = data.get("memberNos", [])
+
+    try:
+        affected = 0
+        if action == "clear_selected":
+            if not member_nos:
+                return JSONResponse({"status": "error", "message": "선택된 회원이 없습니다."}, status_code=400)
+            placeholders = ",".join(str(int(m)) for m in member_nos)
+            res = await db.execute(text(f"UPDATE lionsMember SET memberSeccode = '' WHERE memberNo IN ({placeholders})"))
+            affected = res.rowcount
+
+        elif action == "restore_selected":
+            if not member_nos:
+                return JSONResponse({"status": "error", "message": "선택된 회원이 없습니다."}, status_code=400)
+            placeholders = ",".join(str(int(m)) for m in member_nos)
+            res = await db.execute(text(f"""
+                UPDATE lionsMember
+                SET memberSeccode = REPLACE(COALESCE(memberPhone, ''), '-', '')
+                WHERE memberNo IN ({placeholders})
+                  AND COALESCE(TRIM(memberPhone), '') != ''
+            """))
+            affected = res.rowcount
+
+        elif action == "clear_duplicates":
+            # 중복 또는 더미 secCode 전체를 공란 처리
+            res = await db.execute(text("""
+                UPDATE lionsMember
+                SET memberSeccode = ''
+                WHERE memberSeccode IN (
+                    SELECT memberSeccode FROM (
+                        SELECT memberSeccode FROM lionsMember
+                        WHERE COALESCE(TRIM(memberSeccode), '') != ''
+                        GROUP BY memberSeccode HAVING COUNT(*) > 1
+                    ) AS dup_tbl
+                )
+                   OR memberSeccode IN ('01000000000', '0000000000', '01011111111', '01099999999')
+            """))
+            affected = res.rowcount
+
+        elif action in ("clear_filter", "restore_filter"):
+            clubno = (data.get("clubno") or "").strip()
+            circleno = (data.get("circleno") or "").strip()
+            if not clubno and not circleno:
+                return JSONResponse({"status": "error", "message": "일괄 처리를 위해 클럽 또는 써클을 먼저 선택해 주세요."}, status_code=400)
+
+            where_parts = ["1=1"]
+            params = {}
+            if clubno != "":
+                where_parts.append("clubNo = :clubno")
+                params["clubno"] = int(clubno)
+            if circleno == "-1":
+                where_parts.append("memberNo NOT IN (SELECT memberNo FROM circleMember WHERE attrib = '1000010000')")
+            elif circleno != "":
+                where_parts.append("memberNo IN (SELECT memberNo FROM circleMember WHERE circleNo = :circleno AND attrib = '1000010000')")
+                params["circleno"] = int(circleno)
+
+            where_sql = " AND ".join(where_parts)
+            if action == "clear_filter":
+                res = await db.execute(text(f"UPDATE lionsMember SET memberSeccode = '' WHERE {where_sql}"), params)
+            else:
+                res = await db.execute(text(f"""
+                    UPDATE lionsMember
+                    SET memberSeccode = REPLACE(COALESCE(memberPhone, ''), '-', '')
+                    WHERE {where_sql} AND COALESCE(TRIM(memberPhone), '') != ''
+                """), params)
+            affected = res.rowcount
+        else:
+            return JSONResponse({"status": "error", "message": "알 수 없는 작업입니다."}, status_code=400)
+
+        await db.commit()
+        return JSONResponse({
+            "status": "success",
+            "affected": affected,
+            "message": f"총 {affected}명의 앱 로그인(secCode) 설정이 변경되었습니다."
+        })
+    except Exception as e:
+        await db.rollback()
+        print("seccode_manage_action error:", e)
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
 
 # ==========================================
 # 모바일 앱 라우터 등록 (순환 참조 방지를 위해 맨 아래에 위치)

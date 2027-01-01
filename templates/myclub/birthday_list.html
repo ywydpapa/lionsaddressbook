@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>충효예대학 원우관리 - 생일자 관리</title>
+    <title>생일자 관리 - 355-A 지구 주소록</title>
 
     <!-- Custom fonts and styles -->
     <link href="/static/vendor/fontawesome-free/css/all.min.css" rel="stylesheet" type="text/css">
@@ -42,25 +42,57 @@
             {% include 'comm/adtopbar.html' %}
 
             <div class="container-fluid">
-                <div style="display: flex; align-items: center; justify-content: space-between;" class="mb-4">
-                    <h4 class="h3 mb-0 text-gray-800">생일자 관리 (올해)</h4>
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4" style="gap: 10px;">
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                        <h4 class="h3 mb-0 text-gray-800">
+                            <i class="fas fa-birthday-cake text-warning mr-2"></i>생일자 관리 (올해)
+                        </h4>
+                        {% if user_Role == 'ADMIN' and club_list %}
+                        <select class="form-control form-control-sm font-weight-bold" style="width: auto;" onchange="window.location.href='/birthday_list/' + this.value;">
+                            <option value="0" {% if clubno == 0 %}selected{% endif %}>전체 클럽</option>
+                            {% for c in club_list %}
+                            {% if c[0] != 0 %}
+                            <option value="{{ c[0] }}" {% if clubno == c[0] %}selected{% endif %}>{{ c[1] }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                    </div>
+
                     <!-- 일괄 메시지 발송 버튼 -->
-                    <button class="btn btn-primary" id="btnSendMessage" role="button" style="flex: 0 0 auto;">
-                        <i class="fas fa-envelope fa-sm text-white-50"></i> 일괄 축하 메시지 발송
+                    <button class="btn btn-primary btn-sm shadow-sm font-weight-bold" id="btnSendMessage" role="button">
+                        <i class="fas fa-envelope fa-sm text-white-50 mr-1"></i>선택 회원 축하 알림 발송 (<span id="selectedCntBadge">0</span>명)
                     </button>
                 </div>
+
                 {% if sent_count %}
-                <div class="alert alert-success" role="alert">
-                    {{ sent_count }}명에게 생일 축하 알림을 보냈습니다.
+                <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="fas fa-check-circle mr-1"></i>
+                    <strong>{{ sent_count }}명</strong>에게 생일 축하 알림을 보냈습니다.
+                    <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
                 </div>
                 {% endif %}
 
+                <!-- 생일 축하 메시지 작성 영역 -->
+                <div class="card shadow-sm mb-3">
+                    <div class="card-body py-2">
+                        <label for="birthdayMessage" class="small font-weight-bold text-gray-700 mb-1">
+                            <i class="fas fa-comment-dots text-primary mr-1"></i>생일 축하 메시지 내용
+                            <span class="text-muted font-weight-normal ml-1">(<code>{회원명}</code>을 입력하면 수신자 성명으로 자동 치환됩니다)</span>
+                        </label>
+                        <textarea id="birthdayMessage" class="form-control form-control-sm" rows="2" maxlength="1000">{회원명}님, 생신을 축하드립니다.</textarea>
+                    </div>
+                </div>
+
                 <div class="card shadow mb-4">
-                    <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
-                        <h6 class="m-0 font-weight-bold text-primary">생일자 목록</h6>
+                    <div class="card-header py-3 d-flex flex-wrap flex-row align-items-center justify-content-between">
+                        <h6 class="m-0 font-weight-bold text-primary">
+                            생일자 목록 (총 {{ birthday_list|length }}명)
+                            <small class="text-muted ml-2">(💡 달력 날짜 클릭: 일자 전체선택 / 더블클릭: 주간 전체선택)</small>
+                        </h6>
                         <div class="custom-control custom-switch">
                             <input type="checkbox" class="custom-control-input" id="viewToggle" checked>
-                            <label class="custom-control-label" for="viewToggle">달력 보기</label>
+                            <label class="custom-control-label small font-weight-bold" for="viewToggle">달력 보기</label>
                         </div>
                     </div>
 
@@ -75,6 +107,7 @@
                                             <input type="checkbox" id="selectAllList">
                                         </th>
                                         <th>올해 생일</th>
+                                        <th>소속 클럽</th>
                                         <th>회원명</th>
                                         <th>원래 생일</th>
                                         <th>양/음력</th>
@@ -88,22 +121,27 @@
                                             <input type="checkbox" class="member-checkbox" value="{{ b.memberNo }}" data-name="{{ b.memberName }}">
                                         </td>
                                         <td style="vertical-align: middle; font-weight: bold; color: #4e73df;">{{ b.thisYearBirthday }}</td>
-                                        <td style="vertical-align: middle;">{{ b.memberName }}</td>
+                                        <td style="vertical-align: middle;" class="small text-muted">{{ b.clubName if b.clubName else '-' }}</td>
+                                        <td style="vertical-align: middle;" class="font-weight-bold text-dark">{{ b.memberName }}</td>
                                         <td style="vertical-align: middle;">{{ b.originalBirth }}</td>
                                         <td style="vertical-align: middle;">
                                             {% if b.birthType == '양력' %}
                                                 <span class="badge badge-primary">양력</span>
                                             {% else %}
-                                                <span class="badge badge-warning">음력</span>
+                                                <span class="badge badge-warning text-dark">음력</span>
                                             {% endif %}
                                         </td>
                                         <td style="vertical-align: middle;">
+                                            {% if user_Role == 'ADMIN' %}
                                             <a href="/memberdetail/{{ b.memberNo }}" class="btn btn-sm btn-info">상세정보</a>
+                                            {% else %}
+                                            <a href="/mymemberdetail/{{ b.memberNo }}" class="btn btn-sm btn-info">상세정보</a>
+                                            {% endif %}
                                         </td>
                                     </tr>
                                     {% else %}
                                     <tr>
-                                        <td colspan="6" class="text-center">등록된 생일자가 없습니다.</td>
+                                        <td colspan="7" class="text-center">등록된 생일자가 없습니다.</td>
                                     </tr>
                                     {% endfor %}
                                     </tbody>
@@ -119,14 +157,18 @@
                 </div>
             </div>
         </div>
-\    </div>
+
+        <footer class="sticky-footer bg-white">
+            <div class="container my-auto">
+                <div class="copyright text-center my-auto">
+                    <span>Copyright &copy; SOFTCORE 2026</span>
+                </div>
+            </div>
+        </footer>
+    </div>
 </div>
 
 <!-- 숨겨진 폼: 선택된 회원들에게 메시지를 보내기 위해 백엔드로 전송 -->
-<div class="container-fluid mb-3">
-    <label for="birthdayMessage">생일 축하 메시지</label>
-    <textarea id="birthdayMessage" class="form-control" rows="3" maxlength="1000">생일을 진심으로 축하드립니다! 행복하고 건강한 한 해 보내세요.</textarea>
-</div>
 <form id="sendMessageForm" method="POST" action="/send_birthday_message/{{ clubno }}" style="display: none;">
     <input type="hidden" name="selected_members" id="selectedMembersInput">
     <input type="hidden" name="birthday_message" id="birthdayMessageInput">
@@ -141,6 +183,7 @@
 <script>
     var calendar;
     var selectedMembers = new Set();
+    var dateClickTimer = null;
 
     var allEvents = [
         {% for b in birthday_list %}
@@ -150,19 +193,18 @@
             start: '{{ b.thisYearBirthday }}',
             allDay: true,
             extendedProps: {
-                memberUrl: '/mymemberdetail/{{ b.memberNo }}',
+                memberUrl: '{% if user_Role == "ADMIN" %}/memberdetail/{{ b.memberNo }}{% else %}/mymemberdetail/{{ b.memberNo }}{% endif %}',
                 originalBirth: '{{ b.originalBirth }}',
                 birthType: '{{ b.birthType }}'
             },
             backgroundColor: '{% if b.birthType == "양력" %}#4e73df{% else %}#f6c23e{% endif %}',
             borderColor: '{% if b.birthType == "양력" %}#4e73df{% else %}#f6c23e{% endif %}',
-            textColor: '#ffffff'
+            textColor: '{% if b.birthType == "양력" %}#ffffff{% else %}#1f2937{% endif %}'
         },
         {% endfor %}
     ];
 
     document.addEventListener("DOMContentLoaded", function () {
-        // 현재 연도 구하기
         var currentYear = new Date().getFullYear();
 
         var calendarEl = document.getElementById('calendar');
@@ -174,7 +216,6 @@
                 center: 'title',
                 right: 'dayGridMonth,dayGridWeek'
             },
-            // ★ 달력 이동 범위를 올해로 제한
             validRange: {
                 start: currentYear + '-01-01',
                 end: (currentYear + 1) + '-01-01'
@@ -203,6 +244,20 @@
 
                 if (confirm(memberName + "님의 상세 정보 페이지로 이동하시겠습니까?\n(원래 생일: " + origBirth + " [" + birthType + "])")) {
                     window.location.href = url;
+                }
+            },
+
+            // 날짜 칸 클릭 이벤트 (싱글클릭: 일자 전체선택 / 더블클릭: 주간 전체선택)
+            dateClick: function(info) {
+                if (dateClickTimer) {
+                    clearTimeout(dateClickTimer);
+                    dateClickTimer = null;
+                    toggleWeekSelection(info.date);
+                } else {
+                    dateClickTimer = setTimeout(function() {
+                        dateClickTimer = null;
+                        toggleDaySelection(info.dateStr);
+                    }, 250);
                 }
             }
         });
@@ -245,6 +300,7 @@
                     selectedMembers.delete(cb.value);
                 }
             });
+            updateSelectedBadge();
             calendar.render();
         });
 
@@ -271,6 +327,11 @@
         });
     });
 
+    function updateSelectedBadge() {
+        var badge = document.getElementById('selectedCntBadge');
+        if (badge) badge.textContent = selectedMembers.size;
+    }
+
     // 선택 상태 토글 및 동기화 함수
     window.toggleMemberSelection = function(memberNo, isChecked) {
         if (isChecked) {
@@ -278,7 +339,9 @@
         } else {
             selectedMembers.delete(memberNo);
         }
+        updateSelectedBadge();
         syncListCheckboxes();
+        calendar.render();
     };
 
     function syncListCheckboxes() {
@@ -293,6 +356,56 @@
         });
 
         document.getElementById('selectAllList').checked = (hasItems && allChecked);
+    }
+
+    // 특정 일자 생일자 전체 선택/해제 함수
+    function toggleDaySelection(dateStr) {
+        var events = calendar.getEvents();
+        var targetEvents = events.filter(e => e.startStr === dateStr);
+        if (targetEvents.length === 0) return;
+
+        var allSelected = targetEvents.every(e => selectedMembers.has(e.id));
+        targetEvents.forEach(e => {
+            if (allSelected) selectedMembers.delete(e.id);
+            else selectedMembers.add(e.id);
+        });
+
+        updateSelectedBadge();
+        calendar.render();
+        syncListCheckboxes();
+    }
+
+    // 특정 주간(일~토) 생일자 전체 선택/해제 함수
+    function toggleWeekSelection(dateObj) {
+        var clickedDate = new Date(dateObj);
+        var dayOfWeek = clickedDate.getDay();
+
+        var startOfWeek = new Date(clickedDate);
+        startOfWeek.setDate(clickedDate.getDate() - dayOfWeek);
+        startOfWeek.setHours(0,0,0,0);
+
+        var endOfWeek = new Date(startOfWeek);
+        endOfWeek.setDate(startOfWeek.getDate() + 6);
+        endOfWeek.setHours(23,59,59,999);
+
+        var events = calendar.getEvents();
+        var targetEvents = events.filter(e => {
+            if (!e.start) return false;
+            var eventDate = new Date(e.start);
+            return eventDate >= startOfWeek && eventDate <= endOfWeek;
+        });
+
+        if (targetEvents.length === 0) return;
+
+        var allSelected = targetEvents.every(e => selectedMembers.has(e.id));
+        targetEvents.forEach(e => {
+            if (allSelected) selectedMembers.delete(e.id);
+            else selectedMembers.add(e.id);
+        });
+
+        updateSelectedBadge();
+        calendar.render();
+        syncListCheckboxes();
     }
 </script>
 </body>

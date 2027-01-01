@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include '/comm/adheader.html' %}
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include '/comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include '/comm/adtopbar.html' %}
+            <div class="container-fluid">
+
+                <!-- 페이지 헤더 -->
+                <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800">
+                            <i class="fas fa-user-shield text-primary mr-2"></i>시스템 사용자 관리
+                        </h1>
+                        <p class="text-muted small mb-0">
+                            회원이 아닌 시스템 로그인 계정(총괄/지역 관리자, 클럽 관리자, 써클 관리자)을 추가, 수정 및 삭제합니다.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm shadow-sm font-weight-bold mt-2 mt-md-0" onclick="openAddUserModal()">
+                        <i class="fas fa-user-plus mr-1"></i>새 사용자 추가
+                    </button>
+                </div>
+
+                <!-- 사용자 목록 테이블 -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-primary">등록된 사용자 목록 (총 {{ users|length }}명)</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover text-center" id="userDataTable" width="100%" cellspacing="0">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th style="width: 60px;">번호</th>
+                                        <th>아이디</th>
+                                        <th>성명</th>
+                                        <th>권한 구분</th>
+                                        <th>연락처</th>
+                                        <th>기본 지역</th>
+                                        <th>기본 클럽 / 써클</th>
+                                        <th>최근 로그인</th>
+                                        <th style="width: 140px;">관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for u in users %}
+                                    <tr style="vertical-align: middle;">
+                                        <td>{{ loop.index }}</td>
+                                        <td class="font-weight-bold text-dark">{{ u.userId }}</td>
+                                        <td class="font-weight-bold">{{ u.userName }}</td>
+                                        <td>
+                                            {% if u.userRole == 'ADMIN' and (not u.defaultRegion or u.defaultRegion == 0) %}
+                                            <span class="badge badge-danger px-2 py-1">통합관리자 (ADMIN)</span>
+                                            {% elif u.userRole == 'ADMIN' and u.defaultRegion > 0 %}
+                                            <span class="badge badge-warning text-dark px-2 py-1 font-weight-bold">지역관리자 ({{ u.defaultRegion }}지역)</span>
+                                            {% elif u.userRole == 'CUSER' %}
+                                            <span class="badge badge-success px-2 py-1">써클관리자 (CUSER)</span>
+                                            {% else %}
+                                            <span class="badge badge-info px-2 py-1">클럽관리자 (USER)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ u.userMphone if u.userMphone else '-' }}</td>
+                                        <td>{{ u.regionName if u.regionName else (u.defaultRegion ~ '지역' if u.defaultRegion and u.defaultRegion > 0 else '전체/없음') }}</td>
+                                        <td>
+                                            {% if u.userRole == 'CUSER' %}
+                                                {{ u.circleName if u.circleName else '-' }}
+                                            {% else %}
+                                                {{ u.clubName if u.clubName else '-' }}
+                                            {% endif %}
+                                        </td>
+                                        <td class="small text-muted">{{ u.loginDate if u.loginDate else '-' }}</td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <button type="button" class="btn btn-outline-primary"
+                                                        onclick="openEditUserModal({{ u.userNo }}, '{{ u.userId }}', '{{ u.userName }}', '{{ u.userRole }}', '{{ u.userMphone if u.userMphone else '' }}', {{ u.defaultRegion if u.defaultRegion else 0 }}, {{ u.defaultClubno if u.defaultClubno else 0 }})">
+                                                    <i class="fas fa-edit"></i> 수정
+                                                </button>
+                                                {% if u.userNo != user_No %}
+                                                <button type="button" class="btn btn-outline-danger"
+                                                        onclick="deleteUser({{ u.userNo }}, '{{ u.userId }}', '{{ u.userName }}')">
+                                                    <i class="fas fa-trash-alt"></i> 삭제
+                                                </button>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        <footer class="sticky-footer bg-white">
+            <div class="container my-auto">
+                <div class="copyright text-center my-auto">
+                    <span>Copyright &copy; SOFTCORE 2026</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+</div>
+<a class="scroll-to-top rounded" href="#page-top"><i class="fas fa-angle-up"></i></a>
+
+<!-- 사용자 추가/수정 모달 -->
+<div class="modal fade" id="userModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title font-weight-bold" id="userModalTitle">새 사용자 추가</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="modalUserNo" value="0">
+
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">로그인 아이디 <span class="text-danger">*</span></label>
+                        <input type="text" id="modalUserId" class="form-control form-control-sm" placeholder="영문/숫자 아이디">
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">사용자 성명 <span class="text-danger">*</span></label>
+                        <input type="text" id="modalUserName" class="form-control form-control-sm" placeholder="예: OO클럽 관리자">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold" id="pwLabel">비밀번호 <span class="text-danger">*</span></label>
+                        <input type="password" id="modalUserPassword" class="form-control form-control-sm" placeholder="비밀번호 입력">
+                        <small class="text-muted d-none" id="pwHint">수정 시 변경할 경우에만 입력하세요.</small>
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">연락처</label>
+                        <input type="text" id="modalUserMphone" class="form-control form-control-sm" placeholder="010-0000-0000">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label class="small font-weight-bold">권한 구분</label>
+                        <select id="modalUserRoleType" class="form-control form-control-sm" onchange="toggleTargetDropdown()">
+                            <option value="USER">클럽 관리자 (USER)</option>
+                            <option value="CUSER">써클 관리자 (CUSER)</option>
+                            <option value="REGION_ADMIN">지역 관리자 (담당 지역)</option>
+                            <option value="SUPER_ADMIN">통합 관리자 (전체 총괄)</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-6" id="regionSelectGroup">
+                        <label class="small font-weight-bold">담당 지역 <span class="text-danger d-none" id="regionReqMark">*</span></label>
+                        <select id="modalDefaultRegion" class="form-control form-control-sm">
+                            <option value="0">전체 / 없음</option>
+                            {% for r in region_list %}
+                            <option value="{{ r[1] }}">{{ r[1] }}지역{% if r[3] %} ({{ r[3] }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group mb-0" id="clubSelectGroup">
+                    <label class="small font-weight-bold">기본 담당 클럽</label>
+                    <select id="modalDefaultClub" class="form-control form-control-sm">
+                        <option value="0">없음 (전체)</option>
+                        {% for c in club_list %}
+                        <option value="{{ c[0] }}">{{ c[1] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group mb-0 d-none" id="circleSelectGroup">
+                    <label class="small font-weight-bold">기본 담당 써클</label>
+                    <select id="modalDefaultCircle" class="form-control form-control-sm">
+                        <option value="0">없음</option>
+                        {% for ci in circle_list %}
+                        <option value="{{ ci[0] }}">{{ ci[1] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="saveUser()">저장하기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include '/comm/adscript.html' %}
+
+<script>
+    $(document).ready(function() {
+        $('#userDataTable').DataTable({
+            language: {
+                search: "검색:",
+                lengthMenu: "_MENU_ 개씩 보기",
+                info: "총 _TOTAL_명 중 _START_ ~ _END_",
+                paginate: { previous: "이전", next: "다음" },
+                zeroRecords: "검색된 사용자가 없습니다."
+            }
+        });
+    });
+
+    function toggleTargetDropdown() {
+        const roleType = document.getElementById('modalUserRoleType').value;
+        const regionSelect = document.getElementById('modalDefaultRegion');
+        const regionReqMark = document.getElementById('regionReqMark');
+        const clubGroup = document.getElementById('clubSelectGroup');
+        const circleGroup = document.getElementById('circleSelectGroup');
+
+        regionReqMark.classList.add('d-none');
+        regionSelect.disabled = false;
+
+        if (roleType === 'SUPER_ADMIN') {
+            regionSelect.value = '0';
+            regionSelect.disabled = true;
+            clubGroup.classList.add('d-none');
+            circleGroup.classList.add('d-none');
+        } else if (roleType === 'REGION_ADMIN') {
+            regionReqMark.classList.remove('d-none');
+            clubGroup.classList.add('d-none');
+            circleGroup.classList.add('d-none');
+        } else if (roleType === 'CUSER') {
+            clubGroup.classList.add('d-none');
+            circleGroup.classList.remove('d-none');
+        } else {
+            clubGroup.classList.remove('d-none');
+            circleGroup.classList.add('d-none');
+        }
+    }
+
+    function openAddUserModal() {
+        document.getElementById('userModalTitle').textContent = '새 사용자 추가';
+        document.getElementById('modalUserNo').value = '0';
+        document.getElementById('modalUserId').value = '';
+        document.getElementById('modalUserId').readOnly = false;
+        document.getElementById('modalUserName').value = '';
+        document.getElementById('modalUserPassword').value = '';
+        document.getElementById('modalUserMphone').value = '';
+        document.getElementById('modalUserRoleType').value = 'USER';
+        document.getElementById('modalDefaultRegion').value = '0';
+        document.getElementById('modalDefaultClub').value = '0';
+        document.getElementById('modalDefaultCircle').value = '0';
+        document.getElementById('pwHint').classList.add('d-none');
+        toggleTargetDropdown();
+        $('#userModal').modal('show');
+    }
+
+    function openEditUserModal(userNo, userId, userName, userRole, userMphone, defaultRegion, defaultClubno) {
+        document.getElementById('userModalTitle').textContent = `사용자 정보 수정 (${userId})`;
+        document.getElementById('modalUserNo').value = userNo;
+        document.getElementById('modalUserId').value = userId;
+        document.getElementById('modalUserId').readOnly = true;
+        document.getElementById('modalUserName').value = userName;
+        document.getElementById('modalUserPassword').value = '';
+        document.getElementById('modalUserMphone').value = userMphone || '';
+
+        let roleType = userRole || 'USER';
+        if (userRole === 'ADMIN') {
+            roleType = (defaultRegion && parseInt(defaultRegion, 10) > 0) ? 'REGION_ADMIN' : 'SUPER_ADMIN';
+        }
+        document.getElementById('modalUserRoleType').value = roleType;
+        document.getElementById('modalDefaultRegion').value = defaultRegion || 0;
+
+        if (userRole === 'CUSER') {
+            document.getElementById('modalDefaultCircle').value = defaultClubno || 0;
+            document.getElementById('modalDefaultClub').value = '0';
+        } else {
+            document.getElementById('modalDefaultClub').value = defaultClubno || 0;
+            document.getElementById('modalDefaultCircle').value = '0';
+        }
+        document.getElementById('pwHint').classList.remove('d-none');
+        toggleTargetDropdown();
+        $('#userModal').modal('show');
+    }
+
+    async function saveUser() {
+        const userNo = parseInt(document.getElementById('modalUserNo').value, 10) || 0;
+        const userId = document.getElementById('modalUserId').value.trim();
+        const userName = document.getElementById('modalUserName').value.trim();
+        const userPassword = document.getElementById('modalUserPassword').value;
+        const userMphone = document.getElementById('modalUserMphone').value.trim();
+        const roleType = document.getElementById('modalUserRoleType').value;
+
+        let userRole = roleType;
+        let defaultRegion = parseInt(document.getElementById('modalDefaultRegion').value, 10) || 0;
+        let defaultClubno = 0;
+
+        if (roleType === 'SUPER_ADMIN') {
+            userRole = 'ADMIN';
+            defaultRegion = 0;
+            defaultClubno = 0;
+        } else if (roleType === 'REGION_ADMIN') {
+            userRole = 'ADMIN';
+            if (defaultRegion <= 0) {
+                alert("지역 관리자는 담당 지역을 반드시 선택해야 합니다.");
+                return;
+            }
+            defaultClubno = 0;
+        } else if (roleType === 'CUSER') {
+            defaultClubno = parseInt(document.getElementById('modalDefaultCircle').value, 10) || 0;
+        } else {
+            defaultClubno = parseInt(document.getElementById('modalDefaultClub').value, 10) || 0;
+        }
+
+        if (!userId || !userName) {
+            alert("아이디와 성명을 입력해 주세요.");
+            return;
+        }
+        if (userNo === 0 && !userPassword) {
+            alert("신규 사용자 등록 시 비밀번호를 입력해 주세요.");
+            return;
+        }
+
+        const url = userNo > 0 ? '/userUpdate' : '/userAdd';
+        const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                userNo, userId, userName, userPassword, userMphone, userRole, defaultRegion, defaultClubno
+            })
+        });
+        const result = await resp.json();
+        if (result.status === 'success') {
+            alert(result.message);
+            window.location.href = '/userList';
+        } else {
+            alert("처리 실패: " + (result.message || "오류가 발생했습니다."));
+        }
+    }
+
+    async function deleteUser(userNo, userId, userName) {
+        if (!confirm(`[${userName} (${userId})] 사용자를 정말 삭제하시겠습니까?\n삭제 후 해당 계정으로 로그인할 수 없습니다.`)) {
+            return;
+        }
+        const resp = await fetch(`/userDelete/${userNo}`, { method: 'POST' });
+        const result = await resp.json();
+        if (result.status === 'success') {
+            alert(result.message);
+            window.location.href = '/userList';
+        } else {
+            alert("삭제 실패: " + (result.message || "오류가 발생했습니다."));
+        }
+    }
+</script>
+</body>
+</html>

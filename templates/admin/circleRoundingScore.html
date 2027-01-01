@@ -68,9 +68,12 @@
                         <a href="/circleRoundingEdit/{{ circledtl[0] }}/{{ rounding.roundingNo }}" class="btn btn-outline-primary btn-sm shadow-sm mr-1">
                             <i class="fas fa-edit fa-sm mr-1"></i>조편성 수정
                         </a>
-                        <a href="/circleRoundingView/{{ rounding.roundingNo }}" target="_blank" class="btn btn-outline-info btn-sm shadow-sm mr-2">
+                        <a href="/circleRoundingView/{{ rounding.roundingNo }}" target="_blank" class="btn btn-outline-info btn-sm shadow-sm mr-1">
                             <i class="fas fa-external-link-alt fa-sm mr-1"></i>게시보기
                         </a>
+                        <button type="button" class="btn btn-primary btn-sm shadow-sm font-weight-bold mr-1" onclick="openOcrModal()">
+                            <i class="fas fa-camera fa-sm mr-1"></i>성적표 이미지 업로드
+                        </button>
                         <button type="button" class="btn btn-success btn-sm shadow-sm font-weight-bold" onclick="saveScores()">
                             <i class="fas fa-save fa-sm mr-1"></i>스코어/시상 저장
                         </button>
@@ -144,6 +147,9 @@
                                 <div class="d-flex flex-wrap align-items-center justify-content-between">
                                     <!-- 순위 및 네트 계산 툴 -->
                                     <div class="d-flex align-items-center flex-wrap mb-1 mb-md-0">
+                                        <button type="button" class="btn btn-primary btn-sm mr-2 mb-1 font-weight-bold shadow-sm" onclick="openOcrModal()" title="스마트스코어/골프장 성적표 사진을 올려 자동 입력">
+                                            <i class="fas fa-camera mr-1"></i>성적표 이미지 자동인식
+                                        </button>
                                         <button type="button" class="btn btn-outline-primary btn-sm mr-2 mb-1 font-weight-bold" onclick="autoCalcNetScores()" title="그로스(타수) - 핸디캡 = 네트 스코어 일괄 계산">
                                             <i class="fas fa-calculator mr-1"></i>네트 스코어 자동 계산
                                         </button>
@@ -295,6 +301,107 @@
 <a class="scroll-to-top rounded" href="#page-top"><i class="fas fa-angle-up"></i></a>
 
 {% include '/comm/adscript.html' %}
+
+<!-- 성적표 이미지 업로드 & 자동인식 모달 -->
+<div class="modal fade" id="ocrScoreModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-camera mr-2"></i>성적표 이미지 업로드 및 자동 입력
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info small py-2 mb-3">
+                    <i class="fas fa-lightbulb mr-1"></i>
+                    스마트스코어 순위표 스크린샷이나 골프장 성적표 사진을 선택하거나 <strong>클립보드에서 바로 붙여넣기(Ctrl+V)</strong> 하세요.
+                    인식된 이름과 타수(그로스/핸디/네트/순위)를 참가자 명단과 자동 매칭하여 한 번에 반영할 수 있습니다.
+                </div>
+
+                <div class="row">
+                    <!-- 좌측: 이미지 선택 & 미리보기 -->
+                    <div class="col-lg-5 mb-3">
+                        <div class="border rounded p-3 text-center bg-light" id="ocrDropZone" style="min-height: 240px;">
+                            <input type="file" id="ocrImageInput" accept="image/*" class="d-none" onchange="handleOcrFileSelect(this.files[0])">
+                            <div id="ocrPlaceholder">
+                                <i class="fas fa-cloud-upload-alt fa-3x text-primary mb-2"></i>
+                                <p class="font-weight-bold text-dark mb-1">성적표 이미지를 선택하거나 여기에 드래그하세요</p>
+                                <p class="text-muted small mb-3">또는 화면에서 Ctrl+V로 캡처 이미지를 바로 붙여넣기</p>
+                                <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold" onclick="document.getElementById('ocrImageInput').click()">
+                                    <i class="fas fa-folder-open mr-1"></i>이미지 파일 선택
+                                </button>
+                            </div>
+                            <div id="ocrPreviewBox" style="display: none;">
+                                <img id="ocrPreviewImg" src="" alt="성적표 미리보기" class="img-fluid rounded border mb-2" style="max-height: 320px;">
+                                <div>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm mr-1" onclick="document.getElementById('ocrImageInput').click()">
+                                        다른 이미지 선택
+                                    </button>
+                                    <button type="button" class="btn btn-primary btn-sm font-weight-bold" id="btnRunOcr" onclick="runOcrAnalysis()">
+                                        <i class="fas fa-magic mr-1"></i>성적표 분석 시작
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="ocrProgressBox" class="mt-2" style="display: none;">
+                            <div class="d-flex justify-content-between small font-weight-bold text-primary mb-1">
+                                <span id="ocrStatusText">성적표 이미지를 분석하고 있습니다...</span>
+                                <span id="ocrPercentText"></span>
+                            </div>
+                            <div class="progress" style="height: 8px;">
+                                <div id="ocrProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 100%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 우측: 인식 결과 및 참가자 매칭 테이블 -->
+                    <div class="col-lg-7">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="font-weight-bold text-gray-800 mb-0">
+                                <i class="fas fa-check-double text-success mr-1"></i>인식 결과 및 참가자 매칭
+                            </h6>
+                            <span class="badge badge-secondary" id="ocrEngineBadge">대기중</span>
+                        </div>
+                        <div class="table-responsive border rounded" style="max-height: 380px; overflow-y: auto;">
+                            <table class="table table-sm table-bordered mb-0 text-center" id="ocrResultTable">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th style="width: 36px;">반영</th>
+                                        <th>인식된 이름</th>
+                                        <th style="width: 140px;">매칭 참가자</th>
+                                        <th style="width: 65px;">그로스</th>
+                                        <th style="width: 60px;">핸디</th>
+                                        <th style="width: 65px;">네트</th>
+                                        <th style="width: 55px;">순위</th>
+                                        <th style="width: 90px;">시상</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ocrResultTbody">
+                                    <tr>
+                                        <td colspan="8" class="text-muted small py-5">
+                                            성적표 이미지를 선택하고 [성적표 분석 시작] 버튼을 눌러주세요.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">닫기</button>
+                <button type="button" class="btn btn-success btn-sm font-weight-bold" id="btnApplyOcr" onclick="applyOcrResults()" disabled>
+                    <i class="fas fa-check mr-1"></i>스코어표에 일괄 반영
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 브라우저 Fallback OCR (Tesseract.js) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
 <script>
     let focusedAwardInput = null;
@@ -474,6 +581,312 @@
             console.error(err);
             alert("저장 중 네트워크 또는 서버 오류가 발생했습니다.");
         }
+    }
+
+    // =========================================================================
+    // 성적표 이미지 업로드 & OCR 자동 인식/매칭 로직
+    // =========================================================================
+    let selectedOcrFile = null;
+
+    function openOcrModal() {
+        $('#ocrScoreModal').modal('show');
+    }
+
+    // 드래그앤드롭 및 클립보드 Ctrl+V 지원
+    document.addEventListener('DOMContentLoaded', function() {
+        const dropZone = document.getElementById('ocrDropZone');
+        if (dropZone) {
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-primary');
+            });
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-primary');
+            });
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-primary');
+                if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                    handleOcrFileSelect(e.dataTransfer.files[0]);
+                }
+            });
+        }
+
+        document.addEventListener('paste', (e) => {
+            if (!$('#ocrScoreModal').hasClass('show')) return;
+            const items = e.clipboardData ? e.clipboardData.items : [];
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    handleOcrFileSelect(blob);
+                    break;
+                }
+            }
+        });
+    });
+
+    function handleOcrFileSelect(file) {
+        if (!file) return;
+        selectedOcrFile = file;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('ocrPreviewImg').src = e.target.result;
+            document.getElementById('ocrPlaceholder').style.display = 'none';
+            document.getElementById('ocrPreviewBox').style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // 현재 라운딩 참가자 목록 수집
+    function getRegisteredPlayers() {
+        const list = [];
+        document.querySelectorAll('#scoreTable tbody tr').forEach(tr => {
+            const rmId = parseInt(tr.getAttribute('data-rmid'), 10);
+            if (!rmId) return;
+            const nameCell = tr.querySelector('td:nth-child(2) span.font-weight-bold');
+            const rawName = nameCell ? nameCell.textContent.trim() : '';
+            const cleanName = rawName.replace(/L$/i, '').replace(/\s+/g, '');
+            list.push({ rmId, rawName, cleanName });
+        });
+        return list;
+    }
+
+    // 이름 기반 가장 일치하는 참가자 찾기
+    function findBestPlayerMatch(ocrName, players) {
+        if (!ocrName) return null;
+        const target = String(ocrName).replace(/L$/i, '').replace(/\s+/g, '');
+        if (!target) return null;
+        // 1. 정확 일치
+        let found = players.find(p => p.cleanName === target);
+        if (found) return found;
+        // 2. 포함 일치
+        found = players.find(p => p.cleanName.includes(target) || target.includes(p.cleanName));
+        return found || null;
+    }
+
+    async function runOcrAnalysis() {
+        if (!selectedOcrFile) {
+            alert("먼저 성적표 이미지를 선택해 주세요.");
+            return;
+        }
+
+        const btnRun = document.getElementById('btnRunOcr');
+        const progressBox = document.getElementById('ocrProgressBox');
+        const statusText = document.getElementById('ocrStatusText');
+        const percentText = document.getElementById('ocrPercentText');
+        const progressBar = document.getElementById('ocrProgressBar');
+        const engineBadge = document.getElementById('ocrEngineBadge');
+
+        btnRun.disabled = true;
+        progressBox.style.display = 'block';
+        statusText.textContent = '서버에서 성적표 이미지를 분석하고 있습니다...';
+        percentText.textContent = '';
+        progressBar.style.width = '100%';
+        engineBadge.className = 'badge badge-info';
+        engineBadge.textContent = '분석중...';
+
+        try {
+            const formData = new FormData();
+            formData.append('roundingNo', document.getElementById('roundingNo').value);
+            formData.append('file', selectedOcrFile);
+
+            const resp = await fetch('/circleRoundingScoreOcr', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await resp.json();
+
+            if (data.status === 'success') {
+                engineBadge.className = 'badge badge-success';
+                engineBadge.textContent = 'AI 비전 인식 완료';
+                renderOcrMatchTable(data.rows || []);
+            } else if (data.status === 'fallback_client_ocr') {
+                // 서버에 GEMINI_API_KEY가 없는 경우 브라우저 Tesseract.js 무료 OCR 실행
+                engineBadge.className = 'badge badge-warning text-dark';
+                engineBadge.textContent = '브라우저 OCR 엔진';
+                await runClientTesseractOcr(selectedOcrFile, statusText, percentText, progressBar);
+            } else {
+                alert("분석 실패: " + (data.message || "오류가 발생했습니다."));
+                engineBadge.className = 'badge badge-danger';
+                engineBadge.textContent = '분석 실패';
+            }
+        } catch (err) {
+            console.error(err);
+            alert("이미지 분석 요청 중 오류가 발생했습니다.");
+        } finally {
+            btnRun.disabled = false;
+            progressBox.style.display = 'none';
+        }
+    }
+
+    // 브라우저 내장 Tesseract.js 한국어+영어 OCR Fallback
+    async function runClientTesseractOcr(file, statusText, percentText, progressBar) {
+        if (typeof Tesseract === 'undefined') {
+            alert("브라우저 OCR 엔진을 불러오지 못했습니다. .env에 GEMINI_API_KEY를 설정하거나 잠시 후 다시 시도해 주세요.");
+            return;
+        }
+        statusText.textContent = '브라우저 OCR(한국어)로 성적표를 읽고 있습니다...';
+        const result = await Tesseract.recognize(file, 'kor+eng', {
+            logger: m => {
+                if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+                    const pct = Math.round(m.progress * 100);
+                    percentText.textContent = `${pct}%`;
+                    progressBar.style.width = `${pct}%`;
+                }
+            }
+        });
+        const rawText = (result && result.data && result.data.text) ? result.data.text : '';
+        const parsedRows = parseGolfScoreText(rawText);
+        renderOcrMatchTable(parsedRows);
+    }
+
+    // OCR 원문 텍스트에서 [이름 + 타수/핸디/네트/순위] 행 추출
+    function parseGolfScoreText(text) {
+        const players = getRegisteredPlayers();
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const rows = [];
+
+        lines.forEach(line => {
+            // 한글 이름(2~4자) 우선 탐색 (등록 참가자 명단 우선 매칭)
+            let detectedName = '';
+            for (const p of players) {
+                if (line.includes(p.cleanName)) {
+                    detectedName = p.cleanName;
+                    break;
+                }
+            }
+            if (!detectedName) {
+                const nameMatch = line.match(/[가-힣]{2,4}/);
+                if (nameMatch) detectedName = nameMatch[0];
+            }
+            if (!detectedName) return;
+
+            // 숫자 추출 (40~160 범위는 그로스 후보, 0~40 소수/정수는 핸디 또는 순위 후보)
+            const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+            if (nums.length === 0) return;
+
+            let ranking = null;
+            let grossScore = null;
+            let handicap = null;
+            let netScore = null;
+
+            // 첫 숫자가 1~60 정수면 순위 후보
+            if (nums.length >= 2 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 60 && nums[1] >= 55) {
+                ranking = nums[0];
+            }
+            // 55~160 사이 첫 번째 정수를 그로스 후보로 인식
+            const grossCand = nums.find(n => Number.isInteger(n) && n >= 55 && n <= 160);
+            if (grossCand !== undefined) grossScore = grossCand;
+
+            // 55~160 사이 두 번째 수 또는 소수가 있으면 네트 후보
+            const afterGross = grossScore !== null ? nums.slice(nums.indexOf(grossScore) + 1) : nums;
+            const netCand = afterGross.find(n => n >= 50 && n <= 140);
+            if (netCand !== undefined) netScore = netCand;
+
+            const hdcpCand = nums.find(n => n !== ranking && n < 50 && n >= -5);
+            if (hdcpCand !== undefined) handicap = hdcpCand;
+
+            let awardName = '';
+            for (const kw of ['우승', '준우승', '메달리스트', '롱기스트', '니어리스트', '행운상', '다버디']) {
+                if (line.includes(kw)) { awardName = kw; break; }
+            }
+
+            if (grossScore !== null || netScore !== null) {
+                rows.push({
+                    name: detectedName,
+                    grossScore,
+                    handicap,
+                    netScore,
+                    ranking,
+                    awardName,
+                    scoreMemo: ''
+                });
+            }
+        });
+        return rows;
+    }
+
+    function renderOcrMatchTable(rows) {
+        const tbody = document.getElementById('ocrResultTbody');
+        const btnApply = document.getElementById('btnApplyOcr');
+        const players = getRegisteredPlayers();
+
+        if (!rows || rows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8" class="text-danger small py-4">성적표에서 선수 및 타수 정보를 인식하지 못했습니다. 더 선명한 이미지를 사용해 주세요.</td></tr>`;
+            btnApply.disabled = true;
+            return;
+        }
+
+        let html = '';
+        rows.forEach((r, idx) => {
+            const matched = findBestPlayerMatch(r.name, players);
+            let optionsHtml = `<option value="">-- 미매칭 --</option>`;
+            players.forEach(p => {
+                const sel = (matched && matched.rmId === p.rmId) ? 'selected' : '';
+                optionsHtml += `<option value="${p.rmId}" ${sel}>${p.rawName}</option>`;
+            });
+
+            html += `
+                <tr data-ocr-idx="${idx}">
+                    <td>
+                        <input type="checkbox" class="ocr-row-check" ${matched ? 'checked' : ''}>
+                    </td>
+                    <td class="font-weight-bold text-dark">${r.name || ''}</td>
+                    <td>
+                        <select class="form-control form-control-sm ocr-match-rmid">
+                            ${optionsHtml}
+                        </select>
+                    </td>
+                    <td><input type="number" class="form-control form-control-sm text-center ocr-gross" value="${r.grossScore ?? ''}"></td>
+                    <td><input type="text" class="form-control form-control-sm text-center ocr-handicap" value="${r.handicap ?? ''}"></td>
+                    <td><input type="number" step="0.1" class="form-control form-control-sm text-center ocr-net" value="${r.netScore ?? ''}"></td>
+                    <td><input type="number" class="form-control form-control-sm text-center ocr-ranking" value="${r.ranking ?? ''}"></td>
+                    <td><input type="text" class="form-control form-control-sm ocr-award" value="${r.awardName ?? ''}"></td>
+                    <input type="hidden" class="ocr-memo" value="${r.scoreMemo ?? ''}">
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+        btnApply.disabled = false;
+    }
+
+    function applyOcrResults() {
+        let appliedCount = 0;
+        document.querySelectorAll('#ocrResultTbody tr').forEach(ocrTr => {
+            const checked = ocrTr.querySelector('.ocr-row-check')?.checked;
+            if (!checked) return;
+            const rmId = ocrTr.querySelector('.ocr-match-rmid')?.value;
+            if (!rmId) return;
+
+            const targetTr = document.getElementById(`player-row-${rmId}`);
+            if (!targetTr) return;
+
+            const gross = ocrTr.querySelector('.ocr-gross').value.trim();
+            const handicap = ocrTr.querySelector('.ocr-handicap').value.trim();
+            const net = ocrTr.querySelector('.ocr-net').value.trim();
+            const ranking = ocrTr.querySelector('.ocr-ranking').value.trim();
+            const award = ocrTr.querySelector('.ocr-award').value.trim();
+            const memo = ocrTr.querySelector('.ocr-memo').value.trim();
+
+            if (gross !== '') targetTr.querySelector('.player-gross').value = gross;
+            if (handicap !== '') targetTr.querySelector('.player-handicap').value = handicap;
+            if (net !== '') targetTr.querySelector('.player-net').value = net;
+            if (ranking !== '') targetTr.querySelector('.player-ranking').value = ranking;
+            if (award !== '') {
+                const awInput = targetTr.querySelector('.player-award-name');
+                awInput.value = award;
+                highlightAwardRow(awInput);
+            }
+            if (memo !== '') targetTr.querySelector('.player-score-memo').value = memo;
+
+            targetTr.style.transition = 'background-color 0.5s';
+            targetTr.style.backgroundColor = '#d4edda';
+            setTimeout(() => { targetTr.style.backgroundColor = ''; }, 1200);
+            appliedCount++;
+        });
+
+        $('#ocrScoreModal').modal('hide');
+        alert(`${appliedCount}명 선수의 스코어가 표에 반영되었습니다.\n확인 후 상단의 [스코어/시상 저장] 버튼을 눌러 저장해 주세요.`);
     }
 </script>
 </body>

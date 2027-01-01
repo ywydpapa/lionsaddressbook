@@ -667,8 +667,17 @@ WHERE lm.memberNo = :memberno
 @phapp_router.get("/zlogin/{phoneno}")
 async def phappzlogin(phoneno: str, db: AsyncSession = Depends(get_db)):
     try:
-        query = text("SELECT lm.clubNo, lm.memberNo, lc.regionNo from lionsMember lm left join lionsClub lc on lc.clubNo = lm.clubNo where lm.memberSeccode = :phoneno")
-        result = await db.execute(query, {"phoneno": phoneno})
+        clean_phone = (phoneno or "").strip().replace("-", "")
+        if not clean_phone:
+            return {"error": "로그인할 수 없는 계정입니다."}
+        query = text("""
+            SELECT lm.clubNo, lm.memberNo, lc.regionNo
+            FROM lionsMember lm
+            LEFT JOIN lionsClub lc ON lc.clubNo = lm.clubNo
+            WHERE lm.memberSeccode = :phoneno
+              AND COALESCE(TRIM(lm.memberSeccode), '') != ''
+        """)
+        result = await db.execute(query, {"phoneno": clean_phone})
         rows = result.fetchone()
         if rows is None: return {"error": "No data found for the given phone number."}
         return {"clubno": rows[0], "memberno": rows[1], "regionno": rows[2]}
@@ -680,8 +689,17 @@ async def phappzlogin(phoneno: str, db: AsyncSession = Depends(get_db)):
 @phapp_router.get("/xlogin/{phoneno}")
 async def phappxlogin(phoneno: str, db: AsyncSession = Depends(get_db)):
     try:
-        query = text("SELECT lm.clubNo, lm.memberNo, lc.regionNo, lm.funcNo, lc.clubName from lionsMember lm left join lionsClub lc on lc.clubNo = lm.clubNo where lm.memberSeccode = :phoneno")
-        result = await db.execute(query, {"phoneno": phoneno})
+        clean_phone = (phoneno or "").strip().replace("-", "")
+        if not clean_phone:
+            return {"error": "로그인할 수 없는 계정입니다."}
+        query = text("""
+            SELECT lm.clubNo, lm.memberNo, lc.regionNo, lm.funcNo, lc.clubName
+            FROM lionsMember lm
+            LEFT JOIN lionsClub lc ON lc.clubNo = lm.clubNo
+            WHERE lm.memberSeccode = :phoneno
+              AND COALESCE(TRIM(lm.memberSeccode), '') != ''
+        """)
+        result = await db.execute(query, {"phoneno": clean_phone})
         rows = result.fetchone()
         if rows is None: return {"error": "No data found for the given phone number."}
 
