@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    {% include '/comm/adheader.html' %}
+    <style>
+        .fee-num { font-family: 'Nunito', sans-serif; font-weight: 700; }
+        .item-chip {
+            display: inline-flex;
+            align-items: center;
+            background: #f8f9fc;
+            border: 1px solid #d1d3e2;
+            border-radius: 6px;
+            padding: 4px 10px;
+            margin: 3px;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body id="page-top">
+<div id="wrapper">
+    {% include '/comm/sidebar.html' %}
+    <div id="content-wrapper" class="d-flex flex-column">
+        <div id="content">
+            {% include '/comm/adtopbar.html' %}
+            <div class="container-fluid">
+
+                <!-- 헤더 영역 -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-4" style="gap: 10px;">
+                    <div>
+                        <h1 class="h3 mb-1 text-gray-800">
+                            <i class="fas fa-won-sign text-success mr-2"></i>{{ club_name }} 회비 납부 관리
+                        </h1>
+                        <p class="text-muted small mb-0">
+                            회원별 회비 항목(연회비, 봉사기금 등)을 분리 설정하고 납부액, 남은 회비, 분납 일자를 관리합니다.
+                        </p>
+                    </div>
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                        {% if user_Role == 'ADMIN' and club_list %}
+                        <select class="form-control form-control-sm font-weight-bold" style="width: auto;" onchange="window.location.href='/clubFee/' + this.value + '?feeYear={{ fee_year }}';">
+                            {% for c in club_list %}
+                            {% if c[0] != 0 %}
+                            <option value="{{ c[0] }}" {% if clubno == c[0] %}selected{% endif %}>{{ c[1] }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+
+                        <select class="form-control form-control-sm font-weight-bold text-primary" style="width: auto;" onchange="window.location.href='/clubFee/{{ clubno }}?feeYear=' + this.value;">
+                            {% for y in year_options %}
+                            <option value="{{ y }}" {% if y == fee_year %}selected{% endif %}>{{ y }} 회기</option>
+                            {% endfor %}
+                        </select>
+
+                        <a href="/myclubmemberList/{{ clubno }}" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-users mr-1"></i>회원목록
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 1. 회기별 회비 요약 카드 -->
+                <div class="row mb-4">
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-primary shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">총 부과 회비 (내야할 금액)</div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800 fee-num">{{ "{:,}".format(grand_due) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-success shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">총 납부 금액 (완납 {{ paid_full_cnt }} / 분납 {{ partial_cnt }})</div>
+                                <div class="h5 mb-0 font-weight-bold text-success fee-num">{{ "{:,}".format(grand_paid) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-danger shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">총 남은 회비 (미납 {{ unpaid_cnt }}명)</div>
+                                <div class="h5 mb-0 font-weight-bold text-danger fee-num">{{ "{:,}".format(grand_remain) }}원</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-xl-3 col-md-6 mb-2">
+                        <div class="card border-left-info shadow-sm py-2">
+                            <div class="card-body py-2">
+                                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">납부율</div>
+                                <div class="h5 mb-0 font-weight-bold text-info fee-num">{{ pay_rate }}%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 회비 항목 관리 (항목별 분리) -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header py-2 bg-white d-flex flex-wrap justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-gray-800">
+                            <i class="fas fa-tags text-warning mr-1"></i>{{ fee_year }} 회비 항목 설정 (항목별 분리)
+                        </h6>
+                        <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
+                            <button type="button" class="btn btn-outline-success btn-sm font-weight-bold" onclick="applyAllMembers()" {% if not fee_items %}disabled{% endif %}>
+                                <i class="fas fa-sync-alt mr-1"></i>전체 회원 기본금액 일괄 부과
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm font-weight-bold" data-toggle="modal" data-target="#addItemModal">
+                                <i class="fas fa-plus mr-1"></i>회비 항목 추가
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body py-2">
+                        {% if fee_items %}
+                        <div class="d-flex flex-wrap align-items-center">
+                            {% for it in fee_items %}
+                            <div class="item-chip">
+                                <strong class="text-dark mr-1">{{ it.itemName }}</strong>
+                                <span class="text-primary font-weight-bold mr-2">{{ "{:,}".format(it.defaultAmount) }}원</span>
+                                <button type="button" class="btn btn-link text-danger p-0" onclick="deleteFeeItem({{ it.itemNo }}, '{{ it.itemName }}')" title="항목 삭제">
+                                    <i class="fas fa-times-circle"></i>
+                                </button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="text-muted small py-2">
+                            등록된 회비 항목이 없습니다. 우측 상단의 <strong>[회비 항목 추가]</strong> 버튼을 눌러 항목(예: 연회비, 봉사기금, 국제·지구회비 등)을 먼저 추가해 주세요.
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- 3. 회원별 · 항목별 회비 현황표 -->
+                <div class="card shadow mb-4">
+                    <div class="card-header py-3 bg-white">
+                        <h6 class="m-0 font-weight-bold text-primary">회원별 회비 납부 현황 (총 {{ member_rows|length }}명)</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover text-center" id="feeTable" width="100%" cellspacing="0">
+                                <thead class="thead-light small">
+                                    <tr>
+                                        <th>회원명</th>
+                                        <th>직책</th>
+                                        {% for it in fee_items %}
+                                        <th>{{ it.itemName }}<br><small class="text-muted">(납부 / 부과)</small></th>
+                                        {% endfor %}
+                                        <th class="text-primary">총 내야할 회비</th>
+                                        <th class="text-success">총 납부액</th>
+                                        <th class="text-danger">남은 회비</th>
+                                        <th>상태</th>
+                                        <th style="width: 110px;">관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in member_rows %}
+                                    <tr style="vertical-align: middle;">
+                                        <td class="font-weight-bold text-dark">{{ m.memberName }}</td>
+                                        <td class="small text-muted">{{ m.rankTitle if m.rankTitle else '-' }}</td>
+                                        {% for d in m.feeItems %}
+                                        <td class="small">
+                                            <span class="font-weight-bold {% if d.remain <= 0 and d.due > 0 %}text-success{% elif d.paid > 0 %}text-info{% else %}text-dark{% endif %}">
+                                                {{ "{:,}".format(d.paid) }}
+                                            </span>
+                                            <span class="text-muted">/ {{ "{:,}".format(d.due) }}</span>
+                                            {% if d.payCnt > 1 %}
+                                            <span class="badge badge-light border d-block mt-1">분납 {{ d.payCnt }}회</span>
+                                            {% elif d.lastDate %}
+                                            <small class="text-muted d-block">{{ d.lastDate }}</small>
+                                            {% endif %}
+                                        </td>
+                                        {% endfor %}
+                                        <td class="fee-num text-primary">{{ "{:,}".format(m.totalDue) }}원</td>
+                                        <td class="fee-num text-success">{{ "{:,}".format(m.totalPaid) }}원</td>
+                                        <td class="fee-num text-danger">{{ "{:,}".format(m.totalRemain) }}원</td>
+                                        <td>
+                                            {% if m.status == '완납' %}
+                                            <span class="badge badge-success px-2 py-1">완납</span>
+                                            {% elif m.status == '분납중' %}
+                                            <span class="badge badge-info px-2 py-1">분납중</span>
+                                            {% elif m.status == '미납' %}
+                                            <span class="badge badge-danger px-2 py-1">미납</span>
+                                            {% else %}
+                                            <span class="badge badge-secondary px-2 py-1">미설정</span>
+                                            {% endif %}
+                                        </td>
+                                        <td style="white-space: nowrap;">
+                                            <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold"
+                                                    onclick="openMemberFeeModal({{ m.memberNo }})" {% if not fee_items %}disabled{% endif %}>
+                                                <i class="fas fa-edit mr-1"></i>조정/납부
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+        <footer class="sticky-footer bg-white">
+            <div class="container my-auto">
+                <div class="copyright text-center my-auto">
+                    <span>Copyright &copy; SOFTCORE 2026</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+</div>
+<a class="scroll-to-top rounded" href="#page-top"><i class="fas fa-angle-up"></i></a>
+
+<!-- 회비 항목 추가 모달 -->
+<div class="modal fade" id="addItemModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white py-2">
+                <h6 class="modal-title font-weight-bold">회비 항목 추가 ({{ fee_year }})</h6>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="small font-weight-bold">항목명 <span class="text-danger">*</span></label>
+                    <input type="text" id="newItemName" class="form-control form-control-sm" placeholder="예: 연회비, 국제회비, 봉사기금">
+                </div>
+                <div class="form-group mb-0">
+                    <label class="small font-weight-bold">기본 부과 금액 (원)</label>
+                    <input type="number" id="newItemAmount" class="form-control form-control-sm" value="100000" min="0" step="1000">
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="addFeeItem()">추가</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 회원별 항목 부과 및 분납 관리 모달 -->
+<div class="modal fade" id="memberFeeModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white py-2">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-wallet mr-2"></i><span id="mfMemberName"></span> 회비 및 분납 관리 ({{ fee_year }})
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="mfMemberNo" value="">
+
+                <!-- 1. 항목별 내야할 회비 / 납부 / 잔액 표 -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap: 6px;">
+                    <div>
+                        <h6 class="font-weight-bold text-gray-800 mb-0">1. 항목별 회비 현황 (회원별 부과액 조정 가능)</h6>
+                        <small class="text-muted">감면·면제·추가가 필요한 회원은 금액을 수정한 뒤 [부과 회비 저장]을 누르세요.</small>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm mr-1" onclick="exemptAllDues()">
+                            전액 면제(0원)
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="saveMemberDues()">
+                            <i class="fas fa-save mr-1"></i>부과 회비 저장
+                        </button>
+                    </div>
+                </div>
+                <div class="table-responsive mb-4">
+                    <table class="table table-sm table-bordered text-center mb-0">
+                        <thead class="thead-light small">
+                            <tr>
+                                <th>회비 항목</th>
+                                <th style="width: 150px;">내야할 회비 (원)</th>
+                                <th style="width: 120px;">납부한 회비</th>
+                                <th style="width: 120px;">남은 회비</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mfItemsTbody"></tbody>
+                    </table>
+                </div>
+
+                <!-- 2. 납부 / 분납 등록 폼 -->
+                <h6 class="font-weight-bold text-gray-800 mb-2">2. 회비 납부 / 분납 등록</h6>
+                <div class="card bg-light border mb-4">
+                    <div class="card-body py-2 px-3">
+                        <div class="form-row align-items-end">
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">회비 항목 *</label>
+                                <select id="payItemNo" class="form-control form-control-sm"></select>
+                            </div>
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">납부(분납) 금액 *</label>
+                                <input type="number" id="payAmount" class="form-control form-control-sm font-weight-bold" placeholder="금액 입력" min="1">
+                            </div>
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">납부(분납) 일자 *</label>
+                                <input type="date" id="payDate" class="form-control form-control-sm" value="{{ today_str }}">
+                            </div>
+                            <div class="form-group col-md-3 mb-2">
+                                <label class="small font-weight-bold">납부 방법</label>
+                                <select id="payMethod" class="form-control form-control-sm">
+                                    <option value="계좌이체">계좌이체</option>
+                                    <option value="현금">현금</option>
+                                    <option value="카드">카드</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row align-items-end">
+                            <div class="form-group col-md-9 mb-1">
+                                <input type="text" id="payMemo" class="form-control form-control-sm" placeholder="메모 (예: 1차 분납, 2차 완납 등)">
+                            </div>
+                            <div class="form-group col-md-3 mb-1">
+                                <button type="button" class="btn btn-success btn-sm btn-block font-weight-bold" onclick="addFeePayment()">
+                                    <i class="fas fa-plus mr-1"></i>납부 등록
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 분납 / 납부 이력 -->
+                <h6 class="font-weight-bold text-gray-800 mb-2">3. 납부 및 분납 이력 (일자별)</h6>
+                <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                    <table class="table table-sm table-bordered text-center mb-0">
+                        <thead class="thead-light small">
+                            <tr>
+                                <th>납부(분납)일자</th>
+                                <th>항목</th>
+                                <th>납부 금액</th>
+                                <th>방법</th>
+                                <th>메모</th>
+                                <th style="width: 60px;">삭제</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mfPaymentsTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include '/comm/adscript.html' %}
+{% include '/comm/adscripttable.html' %}
+
+<script>
+    const CLUB_NO = {{ clubno }};
+    const FEE_YEAR = "{{ fee_year }}";
+    let hasFeeChanges = false;
+
+    function reloadClubFeePage() {
+        window.location.href = `/clubFee/${CLUB_NO}?feeYear=${encodeURIComponent(FEE_YEAR)}`;
+    }
+
+    $(document).ready(function() {
+        $('#memberFeeModal').on('hidden.bs.modal', function() {
+            if (hasFeeChanges) {
+                reloadClubFeePage();
+            }
+        });
+        $('#feeTable').DataTable({
+            pageLength: 25,
+            order: [],
+            language: {
+                search: "회원 검색:",
+                lengthMenu: "_MENU_ 명씩 보기",
+                info: "총 _TOTAL_명 중 _START_ ~ _END_",
+                paginate: { previous: "이전", next: "다음" }
+            }
+        });
+    });
+
+    async function addFeeItem() {
+        const itemName = document.getElementById('newItemName').value.trim();
+        const defaultAmount = parseInt(document.getElementById('newItemAmount').value, 10) || 0;
+        if (!itemName) {
+            alert("회비 항목명을 입력해 주세요.");
+            return;
+        }
+        const resp = await fetch('/clubFee/item/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clubNo: CLUB_NO, feeYear: FEE_YEAR, itemName, defaultAmount })
+        });
+        const res = await resp.json();
+        if (res.status === 'success') {
+            reloadClubFeePage();
+        } else {
+            alert(res.message);
+        }
+    }
+
+    async function deleteFeeItem(itemNo, itemName) {
+        if (!confirm(`[${itemName}] 회비 항목을 삭제하시겠습니까?`)) return;
+        const resp = await fetch(`/clubFee/item/delete/${itemNo}`, { method: 'POST' });
+        const res = await resp.json();
+        if (res.status === 'success') reloadClubFeePage();
+        else alert(res.message);
+    }
+
+    async function applyAllMembers() {
+        if (!confirm("현재 등록된 회비 항목들의 기본 금액을 클럽 전체 회원에게 일괄 부과하시겠습니까?\n(이미 개별 설정된 회원은 유지됩니다)")) return;
+        const resp = await fetch('/clubFee/applyAll', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clubNo: CLUB_NO, feeYear: FEE_YEAR })
+        });
+        const res = await resp.json();
+        alert(res.message);
+        if (res.status === 'success') reloadClubFeePage();
+    }
+
+    async function openMemberFeeModal(memberNo) {
+        hasFeeChanges = false;
+        document.getElementById('mfMemberNo').value = memberNo;
+        await loadMemberFeeDetail(memberNo);
+        $('#memberFeeModal').modal('show');
+    }
+
+    async function loadMemberFeeDetail(memberNo) {
+        const resp = await fetch(`/clubFee/member/${CLUB_NO}/${memberNo}?feeYear=${encodeURIComponent(FEE_YEAR)}`);
+        const data = await resp.json();
+        if (data.status !== 'success') {
+            alert(data.message);
+            return;
+        }
+
+        document.getElementById('mfMemberName').textContent = data.memberName;
+
+        // 1. 항목별 표 렌더링
+        const itemsTbody = document.getElementById('mfItemsTbody');
+        const payItemSelect = document.getElementById('payItemNo');
+        let itemsHtml = '';
+        let selectHtml = '';
+        let firstUnpaidItem = null;
+
+        data.items.forEach(it => {
+            itemsHtml += `
+                <tr>
+                    <td class="font-weight-bold align-middle">${it.itemName}</td>
+                    <td>
+                        <input type="number" class="form-control form-control-sm text-right font-weight-bold mf-due-input"
+                               data-itemno="${it.itemNo}" value="${it.dueAmount}" min="0" step="1000">
+                    </td>
+                    <td class="align-middle text-success font-weight-bold">${it.paidAmount.toLocaleString()}원</td>
+                    <td class="align-middle text-danger font-weight-bold">${it.remainAmount.toLocaleString()}원</td>
+                </tr>
+            `;
+            selectHtml += `<option value="${it.itemNo}" data-remain="${it.remainAmount}">${it.itemName} (잔액: ${it.remainAmount.toLocaleString()}원)</option>`;
+            if (!firstUnpaidItem && it.remainAmount > 0) {
+                firstUnpaidItem = it;
+            }
+        });
+        itemsTbody.innerHTML = itemsHtml || '<tr><td colspan="4" class="text-muted small">등록된 회비 항목이 없습니다.</td></tr>';
+        payItemSelect.innerHTML = selectHtml;
+
+        if (firstUnpaidItem) {
+            payItemSelect.value = firstUnpaidItem.itemNo;
+            document.getElementById('payAmount').value = firstUnpaidItem.remainAmount;
+        } else if (data.items.length > 0) {
+            document.getElementById('payAmount').value = '';
+        }
+
+        // 2. 분납 / 납부 이력 렌더링
+        const payTbody = document.getElementById('mfPaymentsTbody');
+        let payHtml = '';
+        data.payments.forEach(p => {
+            payHtml += `
+                <tr>
+                    <td class="font-weight-bold text-primary">${p.payDate}</td>
+                    <td>${p.itemName}</td>
+                    <td class="font-weight-bold text-success">${p.payAmount.toLocaleString()}원</td>
+                    <td class="small">${p.payMethod}</td>
+                    <td class="small text-muted text-left">${p.memo}</td>
+                    <td>
+                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="deleteFeePayment(${p.payNo})">삭제</button>
+                    </td>
+                </tr>
+            `;
+        });
+        payTbody.innerHTML = payHtml || '<tr><td colspan="6" class="text-muted small py-3">등록된 납부(분납) 내역이 없습니다.</td></tr>';
+    }
+
+    async function exemptAllDues() {
+        if (!confirm("이 회원의 모든 회비 항목을 0원(전액 면제)으로 저장하시겠습니까?")) return;
+        document.querySelectorAll('.mf-due-input').forEach(inp => {
+            inp.value = 0;
+        });
+        await saveMemberDues();
+    }
+
+    async function saveMemberDues() {
+        const memberNo = parseInt(document.getElementById('mfMemberNo').value, 10);
+        const dues = [];
+        document.querySelectorAll('.mf-due-input').forEach(inp => {
+            dues.push({
+                itemNo: parseInt(inp.getAttribute('data-itemno'), 10),
+                dueAmount: parseInt(inp.value, 10) || 0
+            });
+        });
+        const resp = await fetch('/clubFee/member/saveDue', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ clubNo: CLUB_NO, feeYear: FEE_YEAR, memberNo, dues })
+        });
+        const res = await resp.json();
+        alert(res.message);
+        if (res.status === 'success') {
+            hasFeeChanges = true;
+            await loadMemberFeeDetail(memberNo);
+        }
+    }
+
+    async function addFeePayment() {
+        const memberNo = parseInt(document.getElementById('mfMemberNo').value, 10);
+        const itemNo = parseInt(document.getElementById('payItemNo').value, 10);
+        const payAmount = parseInt(document.getElementById('payAmount').value, 10) || 0;
+        const payDate = document.getElementById('payDate').value;
+        const payMethod = document.getElementById('payMethod').value;
+        const memo = document.getElementById('payMemo').value.trim();
+
+        if (!itemNo || payAmount <= 0 || !payDate) {
+            alert("회비 항목, 납부 금액(0보다 큰 값), 납부(분납) 일자를 입력해 주세요.");
+            return;
+        }
+        const resp = await fetch('/clubFee/payment/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                clubNo: CLUB_NO, feeYear: FEE_YEAR, memberNo, itemNo, payAmount, payDate, payMethod, memo
+            })
+        });
+        const res = await resp.json();
+        if (res.status === 'success') {
+            hasFeeChanges = true;
+            document.getElementById('payMemo').value = '';
+            await loadMemberFeeDetail(memberNo);
+        } else {
+            alert(res.message);
+        }
+    }
+
+    async function deleteFeePayment(payNo) {
+        if (!confirm("이 납부(분납) 내역을 삭제하시겠습니까?")) return;
+        const memberNo = parseInt(document.getElementById('mfMemberNo').value, 10);
+        const resp = await fetch(`/clubFee/payment/delete/${payNo}`, { method: 'POST' });
+        const res = await resp.json();
+        if (res.status === 'success') {
+            hasFeeChanges = true;
+            await loadMemberFeeDetail(memberNo);
+        }
+        else alert(res.message);
+    }
+</script>
+</body>
+</html>

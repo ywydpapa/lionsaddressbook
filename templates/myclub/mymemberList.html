@@ -15,7 +15,12 @@
             <!-- Begin Page Content -->
             <div class="container-fluid">
                 <!-- Page Heading -->
-                <h1 class="h3 mb-4 text-gray-800">회원 리스트</h1>
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h1 class="h3 mb-0 text-gray-800">회원 리스트</h1>
+                    <a href="/clubFee/{{ clubno or user_clubno }}" class="btn btn-success btn-sm shadow-sm font-weight-bold">
+                        <i class="fas fa-won-sign mr-1"></i>클럽 회비 관리 ({{ fee_year }})
+                    </a>
+                </div>
                 <div class="container">
                     <div>
                     <div style="float:right"></div>
@@ -28,9 +33,11 @@
                         <th>공식직책</th>
                         <th>클럽직책</th>
                         <th>배치순서</th>
+                        <th>회비 현황 ({{ fee_year }})</th>
                         </thead>
                         <tbody>
                         {% for member in cmembers %}
+                        {% set fs = fee_summary.get(member[0], {"due": 0, "paid": 0, "remain": 0}) %}
                             <tr style="text-align: center; vertical-align: middle;">
                                 <td style="text-align: center; vertical-align: middle;"><a href="/mymemberdetail/{{ member[0]}}?from_club={{ clubno or user_clubno or member[9] }}">{{ member[0] }}</a></td>
                                 <td style="text-align: center; vertical-align: middle;">
@@ -41,6 +48,20 @@
                                 <td style="text-align: center; vertical-align: middle;">{{ member[22] }}</td>
                                 <td style="text-align: center; vertical-align: middle;">{{ member[21] }}</td>
                                 <td style="text-align: center; vertical-align: middle;"> <input class="form-control-sm sort-input" style="text-align: right; border: none" type="number" min=0 max=300 value="{{ member[19] }}" data-memberno="{{ member[0] }}"></td>
+                                <td style="text-align: center; vertical-align: middle; font-size: 0.85rem;">
+                                    {% if fs.due > 0 %}
+                                        <div>
+                                            <span class="text-success font-weight-bold">{{ "{:,}".format(fs.paid) }}</span>
+                                            / <span class="text-muted">{{ "{:,}".format(fs.due) }}</span>
+                                        </div>
+                                        <div class="small {% if fs.remain <= 0 %}text-success font-weight-bold{% else %}text-danger font-weight-bold{% endif %}">
+                                            {% if fs.remain <= 0 %}완납{% else %}잔액 {{ "{:,}".format(fs.remain) }}원{% endif %}
+                                        </div>
+                                    {% else %}
+                                        <span class="text-muted small">미설정</span>
+                                    {% endif %}
+                                    <a href="/clubFee/{{ clubno or user_clubno }}?feeYear={{ fee_year }}" class="btn btn-xs btn-outline-primary py-0 px-2 mt-1 small">회비관리</a>
+                                </td>
                             </tr>
                         {% endfor %}
                         </tbody>

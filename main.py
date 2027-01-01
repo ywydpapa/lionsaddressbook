@@ -575,16 +575,75 @@ async def update_mymemberdtl(request: Request, memberno: int, db: AsyncSession =
     return RedirectResponse(f"/mymemberdetail/{memberno}{qs}", status_code=303)
 
 
+def get_current_lions_feeyear() -> str:
+    today = dt.date.today()
+    start_year = today.year if today.month >= 7 else today.year - 1
+    return f"{start_year}-{start_year + 1}"
+
+
+async def get_club_fee_summary(clubno: int, fee_year: str, db: AsyncSession):
+    """클럽의 회비 항목, 회원별 부과액·납부액·잔액 요약 맵 반환"""
+    items_res = await db.execute(text("""
+        SELECT itemNo, itemName, defaultAmount, sortOrder
+        FROM clubFeeItem
+        WHERE clubNo = :clubNo AND feeYear = :feeYear AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+        ORDER BY sortOrder ASC, itemNo ASC
+    """), {"clubNo": clubno, "feeYear": fee_year})
+    items = [dict(r._mapping) for r in items_res.fetchall()]
+
+    due_res = await db.execute(text("""
+        SELECT memberNo, itemNo, dueAmount
+        FROM clubMemberFee
+        WHERE clubNo = :clubNo AND feeYear = :feeYear AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"clubNo": clubno, "feeYear": fee_year})
+    due_map = {}
+    for r in due_res.fetchall():
+        due_map[(r[0], r[1])] = int(r[2] or 0)
+
+    pay_res = await db.execute(text("""
+        SELECT memberNo, itemNo, SUM(payAmount) AS paidSum, COUNT(*) AS payCnt, MAX(payDate) AS lastPayDate
+        FROM clubFeePayment
+        WHERE clubNo = :clubNo AND feeYear = :feeYear AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+        GROUP BY memberNo, itemNo
+    """), {"clubNo": clubno, "feeYear": fee_year})
+    pay_map = {}
+    for r in pay_res.fetchall():
+        pay_map[(r[0], r[1])] = {
+            "paid": int(r[2] or 0),
+            "cnt": int(r[3] or 0),
+            "lastDate": str(r[4]) if r[4] else ""
+        }
+
+    return items, due_map, pay_map
+
+
 @app.get("/clubmemberList/{clubno}/{clubname}", response_class=HTMLResponse)
 async def clubmemberList(request: Request, clubno: int, clubname: str, db: AsyncSession = Depends(get_db)):
     user_No = request.session.get("user_No")
     if not user_No: return RedirectResponse(url="/")
     cmembers = await get_clubmemberlist(clubno, db)
+    fee_year = get_current_lions_feeyear()
+    fee_items, due_map, pay_map = await get_club_fee_summary(clubno, fee_year, db)
+
+    fee_summary = {}
+    for m in cmembers:
+        mno = m[0]
+        t_due = 0
+        t_paid = 0
+        for it in fee_items:
+            ino = it["itemNo"]
+            d_amt = due_map.get((mno, ino), it["defaultAmount"]) if (mno, ino) in due_map else it["defaultAmount"]
+            p_amt = pay_map.get((mno, ino), {}).get("paid", 0)
+            t_due += d_amt
+            t_paid += p_amt
+        t_rem = t_due - t_paid
+        fee_summary[mno] = {"due": t_due, "paid": t_paid, "remain": t_rem}
+
     return templates.TemplateResponse("member/memberList.html", {
         "request": request, "user_No": user_No, "user_Name": request.session.get("user_Name"),
         "user_Role": request.session.get("user_Role"), "clubName": clubname, "cmembers": cmembers,
         "user_region": request.session.get("user_Region"), "user_clubno": request.session.get("user_Clubno"),
-        "clubno": clubno
+        "clubno": clubno, "fee_year": fee_year, "fee_items": fee_items, "fee_summary": fee_summary
     })
 
 @app.get("/myclubmemberList/{clubno}", response_class=HTMLResponse)
@@ -592,11 +651,28 @@ async def myclubmemberList(request: Request, clubno: int, db: AsyncSession = Dep
     user_No = request.session.get("user_No")
     if not user_No: return RedirectResponse(url="/")
     cmembers = await get_clubmemberlist(clubno, db)
+    fee_year = get_current_lions_feeyear()
+    fee_items, due_map, pay_map = await get_club_fee_summary(clubno, fee_year, db)
+
+    fee_summary = {}
+    for m in cmembers:
+        mno = m[0]
+        t_due = 0
+        t_paid = 0
+        for it in fee_items:
+            ino = it["itemNo"]
+            d_amt = due_map.get((mno, ino), it["defaultAmount"]) if (mno, ino) in due_map else it["defaultAmount"]
+            p_amt = pay_map.get((mno, ino), {}).get("paid", 0)
+            t_due += d_amt
+            t_paid += p_amt
+        t_rem = t_due - t_paid
+        fee_summary[mno] = {"due": t_due, "paid": t_paid, "remain": t_rem}
+
     return templates.TemplateResponse("myclub/mymemberList.html", {
         "request": request, "user_No": user_No, "user_Name": request.session.get("user_Name"),
         "user_Role": request.session.get("user_Role"), "cmembers": cmembers,
         "user_region": request.session.get("user_Region"), "user_clubno": request.session.get("user_Clubno"),
-        "clubno": clubno
+        "clubno": clubno, "fee_year": fee_year, "fee_items": fee_items, "fee_summary": fee_summary
     })
 
 
@@ -3468,6 +3544,330 @@ async def seccode_manage_action(request: Request, db: AsyncSession = Depends(get
         await db.rollback()
         print("seccode_manage_action error:", e)
         return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+
+
+# ==========================================
+# 클럽 회원 회비 납부 및 분납 관리
+# ==========================================
+@app.get("/clubFee", response_class=HTMLResponse)
+async def club_fee_default(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+    user_clubno = request.session.get("user_Clubno") or 0
+    if int(user_clubno) == 0:
+        club_list = await get_clublist(db)
+        first_club = next((c[0] for c in club_list if c[0] != 0), 1)
+        return RedirectResponse(url=f"/clubFee/{first_club}", status_code=303)
+    return RedirectResponse(url=f"/clubFee/{user_clubno}", status_code=303)
+
+
+@app.get("/clubFee/{clubno}", response_class=HTMLResponse)
+async def club_fee_manage(request: Request, clubno: int, feeYear: str = "", db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return RedirectResponse(url="/")
+
+    user_Role = request.session.get("user_Role")
+    user_clubno = request.session.get("user_Clubno")
+    if user_Role != "ADMIN" and int(user_clubno or 0) != clubno:
+        raise HTTPException(status_code=403, detail="소속 클럽의 회비만 관리할 수 있습니다.")
+
+    selected_year = feeYear.strip() or get_current_lions_feeyear()
+    today_yr = dt.date.today().year
+    year_options = [f"{y}-{y+1}" for y in range(today_yr - 2, today_yr + 2)]
+    if selected_year not in year_options:
+        year_options.insert(0, selected_year)
+
+    # 클럽명 조회
+    c_res = await db.execute(text("SELECT clubName FROM lionsClub WHERE clubNo = :clubNo"), {"clubNo": clubno})
+    c_row = c_res.fetchone()
+    club_name = c_row[0] if c_row else f"클럽 #{clubno}"
+
+    club_list = await get_clublist(db) if user_Role == "ADMIN" else []
+    cmembers = await get_clubmemberlist(clubno, db)
+    fee_items, due_map, pay_map = await get_club_fee_summary(clubno, selected_year, db)
+
+    # 회원별 항목별 데이터 구축
+    member_rows = []
+    grand_due = 0
+    grand_paid = 0
+    paid_full_cnt = 0
+    partial_cnt = 0
+    unpaid_cnt = 0
+
+    for m in cmembers:
+        mno = m[0]
+        mname = m[1]
+        mphone = m[6] or ""
+        mrank = m[21] or m[22] or ""
+        item_details = []
+        t_due = 0
+        t_paid = 0
+
+        for it in fee_items:
+            ino = it["itemNo"]
+            d_amt = due_map.get((mno, ino), it["defaultAmount"])
+            p_info = pay_map.get((mno, ino), {})
+            p_amt = p_info.get("paid", 0)
+            p_cnt = p_info.get("cnt", 0)
+            last_dt = p_info.get("lastDate", "")
+            rem_amt = d_amt - p_amt
+
+            t_due += d_amt
+            t_paid += p_amt
+            item_details.append({
+                "itemNo": ino,
+                "itemName": it["itemName"],
+                "due": d_amt,
+                "paid": p_amt,
+                "remain": rem_amt,
+                "payCnt": p_cnt,
+                "lastDate": last_dt
+            })
+
+        t_rem = t_due - t_paid
+        if t_due == 0:
+            status_label = "미설정"
+        elif t_rem <= 0:
+            status_label = "완납"
+            paid_full_cnt += 1
+        elif t_paid > 0:
+            status_label = "분납중"
+            partial_cnt += 1
+        else:
+            status_label = "미납"
+            unpaid_cnt += 1
+
+        grand_due += t_due
+        grand_paid += t_paid
+
+        member_rows.append({
+            "memberNo": mno,
+            "memberName": mname,
+            "memberPhone": mphone,
+            "rankTitle": mrank,
+            "feeItems": item_details,
+            "totalDue": t_due,
+            "totalPaid": t_paid,
+            "totalRemain": t_rem,
+            "status": status_label
+        })
+
+    grand_remain = grand_due - grand_paid
+    pay_rate = round((grand_paid / grand_due) * 100, 1) if grand_due > 0 else 0.0
+
+    return templates.TemplateResponse("myclub/clubFeeManage.html", {
+        "request": request,
+        "user_No": user_No,
+        "user_Name": request.session.get("user_Name"),
+        "user_Role": user_Role,
+        "user_region": request.session.get("user_Region"),
+        "user_clubno": user_clubno,
+        "clubno": clubno,
+        "club_name": club_name,
+        "club_list": club_list,
+        "fee_year": selected_year,
+        "year_options": year_options,
+        "fee_items": fee_items,
+        "member_rows": member_rows,
+        "grand_due": grand_due,
+        "grand_paid": grand_paid,
+        "grand_remain": grand_remain,
+        "pay_rate": pay_rate,
+        "paid_full_cnt": paid_full_cnt,
+        "partial_cnt": partial_cnt,
+        "unpaid_cnt": unpaid_cnt,
+        "today_str": dt.date.today().isoformat()
+    })
+
+
+@app.post("/clubFee/item/add")
+async def club_fee_item_add(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+    data = await request.json()
+    clubno = int(data.get("clubNo") or 0)
+    fee_year = (data.get("feeYear") or get_current_lions_feeyear()).strip()
+    item_name = (data.get("itemName") or "").strip()
+    default_amount = int(data.get("defaultAmount") or 0)
+    sort_order = int(data.get("sortOrder") or 1)
+
+    if not clubno or not item_name:
+        return JSONResponse({"status": "error", "message": "항목명을 입력해 주세요."}, status_code=400)
+
+    await db.execute(text("""
+        INSERT INTO clubFeeItem (clubNo, feeYear, itemName, defaultAmount, sortOrder)
+        VALUES (:clubNo, :feeYear, :itemName, :defaultAmount, :sortOrder)
+    """), {
+        "clubNo": clubno, "feeYear": fee_year, "itemName": item_name,
+        "defaultAmount": default_amount, "sortOrder": sort_order
+    })
+    await db.commit()
+    return JSONResponse({"status": "success", "message": f"[{item_name}] 회비 항목이 추가되었습니다."})
+
+
+@app.post("/clubFee/item/delete/{item_no}")
+async def club_fee_item_delete(request: Request, item_no: int, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+
+    await db.execute(text("UPDATE clubFeeItem SET attrib = 'XXXDELXXX' WHERE itemNo = :itemNo"), {"itemNo": item_no})
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "회비 항목이 삭제되었습니다."})
+
+
+@app.post("/clubFee/applyAll")
+async def club_fee_apply_all(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+    data = await request.json()
+    clubno = int(data.get("clubNo") or 0)
+    fee_year = (data.get("feeYear") or get_current_lions_feeyear()).strip()
+
+    items_res = await db.execute(text("""
+        SELECT itemNo, defaultAmount FROM clubFeeItem
+        WHERE clubNo = :clubNo AND feeYear = :feeYear AND COALESCE(attrib, '') NOT LIKE '%XXX%'
+    """), {"clubNo": clubno, "feeYear": fee_year})
+    items = items_res.fetchall()
+    cmembers = await get_clubmemberlist(clubno, db)
+
+    cnt = 0
+    for m in cmembers:
+        mno = m[0]
+        for it in items:
+            await db.execute(text("""
+                INSERT INTO clubMemberFee (clubNo, feeYear, memberNo, itemNo, dueAmount)
+                VALUES (:clubNo, :feeYear, :memberNo, :itemNo, :dueAmount)
+                ON DUPLICATE KEY UPDATE
+                    dueAmount = IF(attrib LIKE '%XXX%', :dueAmount, dueAmount),
+                    attrib = '1000010000'
+            """), {
+                "clubNo": clubno, "feeYear": fee_year, "memberNo": mno,
+                "itemNo": it[0], "dueAmount": it[1]
+            })
+            cnt += 1
+    await db.commit()
+    return JSONResponse({"status": "success", "message": f"{len(cmembers)}명의 회원에게 기본 회비 항목이 일괄 적용되었습니다."})
+
+
+@app.get("/clubFee/member/{clubno}/{memberno}")
+async def club_fee_member_detail(request: Request, clubno: int, memberno: int, feeYear: str = "", db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+
+    selected_year = feeYear.strip() or get_current_lions_feeyear()
+    m_res = await db.execute(text("SELECT memberName, memberPhone FROM lionsMember WHERE memberNo = :mno"), {"mno": memberno})
+    m_row = m_res.fetchone()
+    if not m_row:
+        return JSONResponse({"status": "error", "message": "회원을 찾을 수 없습니다."}, status_code=404)
+
+    fee_items, due_map, pay_map = await get_club_fee_summary(clubno, selected_year, db)
+    items_out = []
+    for it in fee_items:
+        ino = it["itemNo"]
+        d_amt = due_map.get((memberno, ino), it["defaultAmount"])
+        p_amt = pay_map.get((memberno, ino), {}).get("paid", 0)
+        items_out.append({
+            "itemNo": ino,
+            "itemName": it["itemName"],
+            "dueAmount": d_amt,
+            "paidAmount": p_amt,
+            "remainAmount": d_amt - p_amt
+        })
+
+    # 분납 / 납부 상세 이력 (분납일자 포함)
+    hist_res = await db.execute(text("""
+        SELECT p.payNo, p.itemNo, i.itemName, p.payAmount,
+               DATE_FORMAT(p.payDate, '%Y-%m-%d') AS payDate,
+               p.payMethod, COALESCE(p.memo, '') AS memo
+        FROM clubFeePayment p
+        JOIN clubFeeItem i ON p.itemNo = i.itemNo
+        WHERE p.clubNo = :clubNo AND p.feeYear = :feeYear AND p.memberNo = :memberNo
+          AND COALESCE(p.attrib, '') NOT LIKE '%XXX%'
+        ORDER BY p.payDate DESC, p.payNo DESC
+    """), {"clubNo": clubno, "feeYear": selected_year, "memberNo": memberno})
+    payments = [dict(r._mapping) for r in hist_res.fetchall()]
+
+    return JSONResponse({
+        "status": "success",
+        "feeYear": selected_year,
+        "memberNo": memberno,
+        "memberName": m_row[0],
+        "memberPhone": m_row[1] or "",
+        "items": items_out,
+        "payments": payments
+    })
+
+
+@app.post("/clubFee/member/saveDue")
+async def club_fee_member_save_due(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+    data = await request.json()
+    clubno = int(data.get("clubNo") or 0)
+    fee_year = (data.get("feeYear") or get_current_lions_feeyear()).strip()
+    memberno = int(data.get("memberNo") or 0)
+    dues = data.get("dues", [])  # [{"itemNo": 1, "dueAmount": 300000}, ...]
+
+    for d in dues:
+        ino = int(d.get("itemNo"))
+        amt = int(d.get("dueAmount") or 0)
+        await db.execute(text("""
+            INSERT INTO clubMemberFee (clubNo, feeYear, memberNo, itemNo, dueAmount)
+            VALUES (:clubNo, :feeYear, :memberNo, :itemNo, :dueAmount)
+            ON DUPLICATE KEY UPDATE dueAmount = :dueAmount, attrib = '1000010000'
+        """), {
+            "clubNo": clubno, "feeYear": fee_year, "memberNo": memberno,
+            "itemNo": ino, "dueAmount": amt
+        })
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "회원별 부과 회비가 저장되었습니다."})
+
+
+@app.post("/clubFee/payment/add")
+async def club_fee_payment_add(request: Request, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+    data = await request.json()
+    clubno = int(data.get("clubNo") or 0)
+    fee_year = (data.get("feeYear") or get_current_lions_feeyear()).strip()
+    memberno = int(data.get("memberNo") or 0)
+    item_no = int(data.get("itemNo") or 0)
+    pay_amount = int(data.get("payAmount") or 0)
+    pay_date = (data.get("payDate") or "").strip()
+    pay_method = (data.get("payMethod") or "계좌이체").strip()
+    memo = (data.get("memo") or "").strip()
+
+    if not clubno or not memberno or not item_no or pay_amount <= 0 or not pay_date:
+        return JSONResponse({"status": "error", "message": "회비 항목, 납부 금액, 납부(분납) 일자를 정확히 입력해 주세요."}, status_code=400)
+
+    await db.execute(text("""
+        INSERT INTO clubFeePayment (clubNo, feeYear, memberNo, itemNo, payAmount, payDate, payMethod, memo, regUserNo)
+        VALUES (:clubNo, :feeYear, :memberNo, :itemNo, :payAmount, :payDate, :payMethod, :memo, :regUserNo)
+    """), {
+        "clubNo": clubno, "feeYear": fee_year, "memberNo": memberno, "itemNo": item_no,
+        "payAmount": pay_amount, "payDate": pay_date, "payMethod": pay_method,
+        "memo": memo, "regUserNo": user_No
+    })
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "납부(분납) 내역이 등록되었습니다."})
+
+
+@app.post("/clubFee/payment/delete/{pay_no}")
+async def club_fee_payment_delete(request: Request, pay_no: int, db: AsyncSession = Depends(get_db)):
+    user_No = request.session.get("user_No")
+    if not user_No:
+        return JSONResponse({"status": "error", "message": "로그인이 필요합니다."}, status_code=401)
+    await db.execute(text("UPDATE clubFeePayment SET attrib = 'XXXDELXXX' WHERE payNo = :payNo"), {"payNo": pay_no})
+    await db.commit()
+    return JSONResponse({"status": "success", "message": "납부 내역이 삭제되었습니다."})
 
 # ==========================================
 # 모바일 앱 라우터 등록 (순환 참조 방지를 위해 맨 아래에 위치)
