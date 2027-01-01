@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 from database import get_db
-from funchub import get_current_mobile_user, create_access_token
+from funchub import get_current_mobile_user, create_access_token, get_upcoming_birthdays
 
 phapp_router = APIRouter(prefix="/phapp", tags=["Mobile App"])
 
@@ -1784,3 +1784,141 @@ async def publish_circle_rounding_award(
         await db.rollback()
         print("publish_circle_rounding_award error:", e)
         raise HTTPException(status_code=500, detail=f"시상 공개 설정 중 오류 발생: {e}")
+
+
+@phapp_router.get("/getbirthdays/{clubno}")
+async def phapp_get_birthdays(
+    clubno: int,
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_mobile_user)
+):
+    """
+    모바일 앱 달력/목록용 클럽(또는 전체: clubno=0) 생일자 조회 API (음력->양력 자동 변환)
+    """
+    try:
+        target_year = year or datetime.date.today().year
+        if month and 1 <= month <= 12:
+            import calendar as py_cal
+            last_day = py_cal.monthrange(target_year, month)[1]
+            start_str = f"{target_year}-{month:02d}-01"
+            end_str = f"{target_year}-{month:02d}-{last_day:02d}"
+        else:
+            start_str = f"{target_year}-01-01"
+            end_str = f"{target_year}-12-31"
+
+        birthdays = await get_upcoming_birthdays(db, start_str, end_str, clubno)
+        calendar_events = {}
+        enriched = []
+        for b in birthdays:
+            b_date_str = b["thisYearBirthday"]
+            dt_parts = b_date_str.split("-")
+            item = {
+                **b,
+                "month": int(dt_parts[1]),
+                "day": int(dt_parts[2]),
+            }
+            enriched.append(item)
+            calendar_events.setdefault(b_date_str, []).append(item)
+
+        return {
+            "year": target_year,
+            "clubNo": clubno,
+            "totalCount": len(enriched),
+            "birthdays": enriched,
+            "calendarEvents": calendar_events,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("phapp_get_birthdays error:", e)
+        raise HTTPException(status_code=500, detail=f"생일자 목록 조회 중 오류 발생: {e}")
+
+
+@phapp_router.get("/getcirclebirthdays/{circleNo}")
+async def phapp_get_circle_birthdays(
+    circleNo: int,
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: str = Depends(get_current_mobile_user)
+):
+    """
+    모바일 앱 달력/목록용 특정 써클 회원 생일자 조회 API (음력->양력 자동 변환)
+    """
+    try:
+        from korean_lunar_calendar import KoreanLunarCalendar
+        import calendar as py_cal
+
+        target_year = year or datetime.date.today().year
+        if month and 1 <= month <= 12:
+            last_day = py_cal.monthrange(target_year, month)[1]
+            start_date = datetime.date(target_year, month, 1)
+            end_date = datetime.date(target_year, month, last_day)
+        else:
+            start_date = datetime.date(target_year, 1, 1)
+            end_date = datetime.date(target_year, 12, 31)
+
+        q = text("""
+            SELECT m.memberNo, m.memberName, m.memberBirth, m.isSolarbirth, lc.clubName
+            FROM circleMember cm
+            JOIN lionsMember m ON cm.memberNo = m.memberNo
+            LEFT JOIN lionsClub lc ON m.clubNo = lc.clubNo
+            WHERE cm.circleNo = :circleNo
+              AND cm.attrib = '1000010000'
+              AND m.memberBirth IS NOT NULL
+              AND m.memberBirth < '2020-01-01'
+        """)
+        res = await db.execute(q, {"circleNo": circleNo})
+        rows = res.fetchall()
+
+        k_cal = KoreanLunarCalendar()
+        enriched = []
+        calendar_events = {}
+
+        for r in rows:
+            b_date = r.memberBirth
+            if not b_date:
+                continue
+            is_solar = r.isSolarbirth if r.isSolarbirth is not None else 0
+            this_year_bday = None
+            if is_solar == 1:
+                try:
+                    this_year_bday = datetime.date(target_year, b_date.month, b_date.day)
+                except ValueError:
+                    this_year_bday = datetime.date(target_year, 3, 1)
+                b_type = "양력"
+            else:
+                if k_cal.setLunarDate(target_year, b_date.month, b_date.day, False):
+                    this_year_bday = datetime.date(k_cal.solarYear, k_cal.solarMonth, k_cal.solarDay)
+                b_type = "음력"
+
+            if this_year_bday and start_date <= this_year_bday <= end_date:
+                b_str = this_year_bday.isoformat()
+                item = {
+                    "memberNo": r.memberNo,
+                    "memberName": r.memberName,
+                    "clubName": r.clubName or "",
+                    "originalBirth": b_date.isoformat(),
+                    "thisYearBirthday": b_str,
+                    "birthType": b_type,
+                    "month": this_year_bday.month,
+                    "day": this_year_bday.day,
+                }
+                enriched.append(item)
+
+        enriched.sort(key=lambda x: x["thisYearBirthday"])
+        for item in enriched:
+            calendar_events.setdefault(item["thisYearBirthday"], []).append(item)
+
+        return {
+            "year": target_year,
+            "circleNo": circleNo,
+            "totalCount": len(enriched),
+            "birthdays": enriched,
+            "calendarEvents": calendar_events,
+        }
+    except Exception as e:
+        print("phapp_get_circle_birthdays error:", e)
+        raise HTTPException(status_code=500, detail=f"써클 생일자 조회 중 오류 발생: {e}")
